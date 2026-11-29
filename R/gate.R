@@ -160,7 +160,8 @@
 .dairh_gate_relay_start <- function(dir, mins = 30) {
   px <- callr::r_bg(
     func = function(d, minutes) {
-      suppressMessages(library(httpuv))
+      # httpuv \u7ECF :: \u8C03\u7528\u81EA\u52A8\u52A0\u8F7D\u547D\u540D\u7A7A\u95F4\uFF08\u5305\u5185\u4EE3\u7801\u7981\u7528 library()\uFF0C
+      # R CMD check \u9759\u6001\u626B\u63CF\u4F1A\u62A5 WARNING\uFF0C\u56db\u5E73\u53F0\u540C\u65F6\u547D\u4E2D\uFF09
       decide <- function(dir0, id, what) {
         if (!(what %in% c("allow", "deny")) || !nzchar(id) ||
             !grepl("^[A-Za-z0-9-]+$", id)) return(FALSE)
