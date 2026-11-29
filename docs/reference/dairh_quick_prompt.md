@@ -19,19 +19,19 @@ dairh_quick_prompt(
 
   explain
 
-  :   解释当前文件
+  : 解释当前文件
 
   explain_selection
 
-  :   只讲解选中的代码
+  : 只讲解选中的代码
 
   review
 
-  :   代码审查/重构建议
+  : 代码审查/重构建议
 
   docs
 
-  :   R 文档问答
+  : R 文档问答
 
 - detail:
 

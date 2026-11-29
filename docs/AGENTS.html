@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="index.html">daiRH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.10.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -73,11 +73,14 @@
 <table class="table"><colgroup><col width="50%"><col width="50%"></colgroup><thead><tr><th>文件</th>
 <th>职责</th>
 </tr></thead><tbody><tr><td><code>R/config.R</code></td>
-<td>配置读写/预设表（<code>DAI_LLM_PRESETS</code>）/coerce 模板（0.9 加 <code>compact_hint</code>/<code>title_model</code>）</td>
+<td>配置读写/预设表（<code>DAI_LLM_PRESETS</code>）/coerce 模板（0.9 加 <code>compact_hint</code>/<code>title_model</code>；0.10 加 <code>confirm</code>/<code>confirm_timeout</code>/<code>confirm_tools</code> 与 delegate_<em>/title_</em> 跨网关六字段）</td>
 </tr><tr><td><code>R/client.R</code></td>
-<td>provider→ellmer 客户端、模型列表、opencode 会话头（0.9 地板 ellmer ≥ 0.5.1：思考强度单通道 params，api_args 旁路已撤）</td>
+<td>provider→ellmer 客户端、模型列表、opencode 会话头（0.9 地板 ellmer ≥ 0.5.1：思考强度单通道 params，api_args 旁路已撤）；0.10 起 <code>.dairh_aux_cfg</code> 解析跨网关轻量接入面（delegate/title），usage 挂点带 <code>base_url</code>
+</td>
+</tr><tr><td><code>R/gate.R</code></td>
+<td>批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（mirai worker ⇄ Shiny 主线程），CLI 走终端 y/n，<code>gate$ask_fn</code> 可注入自定义后端；超时自动拒绝（向安全侧失败）</td>
 </tr><tr><td><code>R/harness.R</code></td>
-<td>注册表、钩子（拦截/参数改写）、硬预算、trace 写入（harness 核心）</td>
+<td>注册表、钩子（拦截/参数改写）、硬预算、trace 写入（harness 核心）；0.10 起工具统一通道在钩子后、执行前挂批准门（trace 记 <code>gate</code> 字段）</td>
 </tr><tr><td><code>R/tools_agent.R</code></td>
 <td>内置工具（含 <code>.dai_path_guard</code> 路径限制闸；名单与 harness.R 的 <code>.dairh_builtin_tools()</code> 保持同步）</td>
 </tr><tr><td><code>R/agent.R</code></td>
@@ -85,7 +88,7 @@
 </tr><tr><td><code>R/mode.R</code></td>
 <td>计划/构建模式：<code>.dairh_set_mode()</code> 热切换核心（复用同一 state env 重建工具集 + <code>set_system_prompt</code>/<code>set_tools</code> 原地换，trace 记 <code>mode</code> 事件）；<code>.dairh_plan_dropped_tools</code> 是计划模式物理裁剪清单</td>
 </tr><tr><td><code>R/subagent.R</code></td>
-<td>子代理委派（delegate_task：独立 Chat、深度锁 1 层、独立预算；0.7 起 <code>cfg$delegate_model</code> 可指定子代理模型）</td>
+<td>子代理委派（delegate_task：独立 Chat、深度锁 1 层、独立预算；0.7 起 <code>cfg$delegate_model</code> 可指定子代理模型；0.10 起批准门随委派继承 + delegate_* 跨网关接入面）</td>
 </tr><tr><td><code>R/skills.R</code></td>
 <td>技能库（约定目录 + read_skill 工具的渐进加载）</td>
 </tr><tr><td><code>R/compact.R</code></td>
@@ -158,7 +161,7 @@
 <code><a href="https://rdrr.io/r/base/args.html" class="external-link">args()</a></code> 全量核对用到的新旧签名（对照上一版签名表），特别是 lifecycle 标记 <code>deprecated()</code> 的参数——传了必吐警告。</li>
 <li>在 R 源里 <code>grep</code> 调用点，确认废弃 API 零残留（历史注释除外）。</li>
 <li>
-<strong>无头复现面板</strong>：<code>shiny::runApp(list(ui=app$ui, server=app$server),    port=&lt;port&gt;, launch.browser=FALSE)</code> 起本地口，用浏览器自动化截图 + 量 DOM 几何（<code>getBoundingClientRect</code>）定位布局问题；360–900px 与大屏 1440/1920/2560px 宽度全走一遍再算适配完（面板列跟随 viewer 全宽是 维护者的口味决定，0.6 试过 1100px 限宽后被否掉——别再擅自加回来； 抽屉搜索框的 CSS 钉位规则在 <code>.dai_panel_css()</code>）。0.7 起底部状态栏含 工作时长 + token 计量 + tok/s + 思考/压缩两按钮，窄面板下 flex-wrap 换行属预期，不算适配问题。</li>
+<strong>无头复现面板</strong>：<code>shiny::runApp(list(ui=app$ui, server=app$server), port=&lt;port&gt;, launch.browser=FALSE)</code> 起本地口，用浏览器自动化截图 + 量 DOM 几何（<code>getBoundingClientRect</code>）定位布局问题；360–900px 与大屏 1440/1920/2560px 宽度全走一遍再算适配完（面板列跟随 viewer 全宽是 维护者的口味决定，0.6 试过 1100px 限宽后被否掉——别再擅自加回来； 抽屉搜索框的 CSS 钉位规则在 <code>.dai_panel_css()</code>）。0.7 起底部状态栏含 工作时长 + token 计量 + tok/s + 思考/压缩两按钮，窄面板下 flex-wrap 换行属预期，不算适配问题。</li>
 <li>新增驻留特性（如会话存储）先设计 harness 侧整合方案再接，避免 “UI 一套状态、Agent 另一套”的错位。</li>
 </ol><p><strong>shinychat 避坑（实测）</strong>：其客户端 markdown 管道允许 <code>&lt;img&gt;</code> 标签通过但会 剥掉 <code>data:</code> 协议的 src（imgCount=1、naturalWidth=0）——greeting/markdown 文本里内嵌图不可行。聊天插图走原生 contents 图片通道（show_plot 即此）； 静态 Logo 放面板自家标记（<code>.dai_title_logo()</code>，data URI 复用 <code>.dai_image_data_uri()</code> 并缓存）。</p>
 <p><strong>magick 避坑（0.5.0 CI 四平台红实测）</strong>：CI 不会安装项目没声明的重型包 （<code>setup-r-dependencies</code> 只按 DESCRIPTION 相依解析），而 <code>ellmer::content_image_file(..., resize != "none")</code> 内部 <code>check_installed("magick")</code> 非交互直接抛错。本地装了 magick 所以测试全绿、CI 才红假性”环境无关”。 规矩：测试里凡是构造图片显式传 <code>resize="none"</code>，或 <code>skip_if_not_installed("magick")</code>； 运行时代码涉及 magick 一律 tryCatch 降级（show_plot 就是 low→none 回退）。 不要把 magick 加进 DESCRIPTION（依赖太重）。</p>

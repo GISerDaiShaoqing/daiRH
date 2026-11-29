@@ -55,6 +55,42 @@
   }
 }
 
+# 0.10 \u8DE8\u7F51\u5173\u8F7B\u91CF\u6A21\u578B\uFF1Akind = "delegate"/"title"\uFF1B\u516D\u5E73\u94FA\u5B57\u6BB5\u975E\u7A7A = \u8986\u76D6\u5BF9\u5E94\u63A5\u5165\u9762\uFF0C
+# \u5168\u7A7A = \u539F\u6837\u8FD4\u56DE\u4E3B\u914D\u7F6E\uFF08\u884C\u4E3A\u4E0D\u53D8\uFF09\u3002\u8DE8\u7F51\u5173\u65F6\u4E0D\u8F6C\u53D1 temperature \u4E0E reasoning_effort
+# \uFF08aux \u7F51\u5173\u7684\u53C2\u6570\u767D\u540D\u5355\u672A\u77E5\u2014\u20140.7 \u907F\u5751 #10\uFF1A\u5B57\u6BB5\u652F\u6301\u6309 provider \u7B97\uFF09\u3002
+# \u5BC6\u94A5\u53EA\u7ECF *_api_key_env\uFF08\u6309\u540D\u53D6\u73AF\u5883\u53D8\u91CF\uFF0C\u4E0D\u5B58\u660E\u6587\u7B2C\u4E8C\u628A key\uFF09\u3002
+# "NA" \u54E8\u5175\u4E32\uFF08\u914D\u7F6E\u5F80\u8FD4\u7684\u201C\u7559\u7A7A\u201D\u8F7D\u4F53\uFF09\u6309\u7A7A\u5904\u7406\u3002
+.dairh_aux_field <- function(cfg, key) {
+  v <- trimws(as.character(cfg[[key]] %||% "")[[1]])
+  if (!length(v) || is.na(v) || identical(v, "NA")) "" else v
+}
+
+.dairh_aux_cfg <- function(cfg, kind) {
+  out <- cfg
+  pv <- .dairh_aux_field(cfg, paste0(kind, "_provider"))
+  bu <- .dairh_aux_field(cfg, paste0(kind, "_base_url"))
+  ke <- .dairh_aux_field(cfg, paste0(kind, "_api_key_env"))
+  cross <- FALSE
+  if (nzchar(pv)) {
+    out$provider <- .dairh_norm_provider(pv)
+    cross <- TRUE
+  }
+  if (nzchar(bu)) {
+    out$base_url <- bu
+    cross <- TRUE
+  }
+  if (nzchar(ke)) {
+    out$api_key <- ""
+    out$api_key_env <- ke
+    cross <- TRUE
+  }
+  if (cross) {
+    out$temperature <- NA_real_ # NA = \u4E0D\u53D1\u9001\uFF080.9 \u8BED\u4E49\uFF09
+    out$reasoning_effort <- ""
+  }
+  out
+}
+
 #' \u6309\u914D\u7F6E\u6784\u5EFA ellmer Chat \u5BF9\u8C61
 #'
 #' provider = "ollama" \u65F6\u4F7F\u7528 [ellmer::chat_ollama]\uFF0C
@@ -153,7 +189,8 @@ dairh_client <- function(cfg = dairh_config_get(), system_prompt = NULL) {
   }
   # 0.6 \u8D77\u552F\u4E00\u6302\u70B9\uFF1A\u6240\u6709\u7ECF dairh_client() \u51FA\u6765\u7684\u4F1A\u8BDD\uFF08\u4E3B\u5BF9\u8BDD/\u5B50\u4EE3\u7406/\u8D77\u6807\u9898/
   # \u538B\u7F29\u603B\u7ED3\u5668\uFF09\u90FD\u81EA\u52A8\u8BB0\u5F55 token \u7528\u91CF\uFF08DAIRH_USAGE_LOG=0 \u53EF\u6574\u4F53\u5173\u95ED\uFF09\u3002
-  .dairh_usage_install(cl, model)
+  # 0.10 \u8D77 jsonl \u9644 base_url\uFF1A\u8DE8\u7F51\u5173\u540C\u540D\u6A21\u578B\u4E0D\u6DF7\u8D26\uFF08\u7EAF\u65B0\u589E\u5217\uFF0C\u5916\u90E8\u76D1\u6D4B\u96F6\u6539\u52A8\u517C\u5BB9\uFF09\u3002
+  .dairh_usage_install(cl, model, base_url)
 }
 
 #' \u5217\u51FA\u5F53\u524D\u7AEF\u70B9\u53EF\u7528\u7684\u6A21\u578B

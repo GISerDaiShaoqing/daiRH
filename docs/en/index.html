@@ -68,7 +68,13 @@
       since 0.9 speaks three protocol modes: Chat Completions, <strong>OpenAI Responses</strong> and
       <strong>Anthropic Messages</strong> — while keeping
       the console free: the panel runs in an isolated <code>callr</code> subprocess that talks back to the
-      main R session over a local capability bridge. Chinese speaker? The
+      main R session over a local capability bridge. Since 0.10, mutation tools
+      (<code>create_file</code> / <code>edit_file</code> / <code>delete_file</code> /
+      <code>run_r_code</code>) can pass an <strong>approval gate</strong> before they run —
+      you click allow on an inline card (with a note box that reaches the model), everything is
+      logged in a per-session <strong>change ledger</strong> with per-call diffs, and sub-agents /
+      title generation can run on a <strong>different gateway</strong> than the main model.
+      Chinese speaker? The
       <a href="../">main documentation is in Chinese</a>.
     </p>
   </section>
@@ -89,7 +95,7 @@ remotes::install_github("GISerDaiShaoqing/daiRH")</code></pre>
     <div class="feature-grid">
       <div class="feature-card">
         <h6><i class="fa fa-users-gear me-1"></i>Built-in toolset</h6>
-        <p>Twelve tools out of the box: read/list/create/edit files, run R in an isolated
+        <p>Thirteen tools out of the box: read/list/create/edit/delete files, run R in an isolated
         subprocess, R help lookup, workspace summary, editor context, plotting, interactive HTML,
         skills, sub-agents. File operations default to the project directory.</p>
       </div>
@@ -99,7 +105,11 @@ remotes::install_github("GISerDaiShaoqing/daiRH")</code></pre>
         veto or rewrite arguments/results, and full JSONL traceability of every tool call
         (main and sub agents on one timeline) — now including per-request reasoning-token
         breakdowns. A plan/build mode switch trims mutation tools
-        at runtime — read-only becomes a fact, not advice. New sessions start with a project
+        at runtime — read-only becomes a fact, not advice. Since 0.10 an
+        <strong>approval gate</strong> can hold mutation tools (create / edit / delete / run)
+        before execution until you allow them on an inline card — with a note box that
+        reaches the model and a per-session <strong>change ledger</strong> (title-bar badge →
+        per-call diffs; CLI <code>/changes</code>). New sessions start with a project
         brief snapshot (git state, directory tree, workspace summary) seeded into the system
         prompt. One-click context compaction shows progress, fully backs up the session store
         beforehand as a restorable entry, warns when occupancy crosses a configurable

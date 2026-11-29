@@ -146,8 +146,9 @@
   list(ok = TRUE, text = new_text)
 }
 
-# \u4E24\u6BB5\u884C\u5411\u91CF\u4E4B\u95F4\u7684\u53D8\u66F4\u7247\u6BB5\uFF08\u4F9B edit/create \u8FD4\u56DE\u7ED9\u6A21\u578B\u770B\uFF09
-.dai_diff_excerpt <- function(old_lines, new_lines, max_each = 6L) {
+# \u4E24\u6BB5\u884C\u5411\u91CF\u4E4B\u95F4\u7684\u53D8\u66F4\u7247\u6BB5\uFF08\u4F9B edit/create \u8FD4\u56DE\u7ED9\u6A21\u578B\u770B\uFF1B
+# 0.10 \u8D77 12 \u884C\u2014\u2014\u201C\u53D8\u66F4\u75D5\u8FF9\u201D\u53EF\u8BFB\u6027\u7684\u57FA\u7EBF\uFF09
+.dai_diff_excerpt <- function(old_lines, new_lines, max_each = 12L) {
   lo <- length(old_lines)
   ln <- length(new_lines)
   if (lo == 0L && ln == 0L) return(character(0))
@@ -167,6 +168,27 @@
 }
 
 # ---- \u8BFB\u5199\u6587\u4EF6\u5DE5\u5177 -----------------------------------------------------------
+
+# \u4F1A\u8BDD\u53D8\u66F4\u8D26\u672C\uFF080.10\uFF09\uFF1Acreate/edit \u6210\u529F\u540E\u8FFD\u52A0\u4E00\u884C\u7ED3\u6784\u5316\u8BB0\u5F55
+# \uFF08\u65F6\u95F4/\u5DE5\u5177/\u8DEF\u5F84/\u589E\u5220\u884C\u6570/diff \u7247\u6BB5\uFF09\u5230\u4F1A\u8BDD\u7684 changes JSONL\uFF1B
+# \u9762\u677F\u201C\u53D8\u66F4\u201D\u5F39\u7A97\u4E0E CLI /changes \u8BFB\u540C\u4E00\u6587\u4EF6\u3002\u6587\u4EF6\u5728 tempdir\uFF0C
+# \u968F\u4F1A\u8BDD\u6D88\u5931\uFF1B\u53D8\u66F4\u5185\u5BB9\u672C\u8EAB\u5DF2\u5728\u804A\u5929\u5386\u53F2\u4E0E trace \u91CC\u53EF\u8FFD\u3002
+.dairh_changes_record <- function(changes_file, entry) {
+  if (is.null(changes_file) || !is.character(changes_file) ||
+      !nzchar(changes_file[[1]])) return(invisible(FALSE))
+  line <- tryCatch(
+    jsonlite::toJSON(c(list(ts = format(Sys.time(), "%Y-%m-%d %H:%M:%OS3")), entry),
+      auto_unbox = TRUE, null = "null"),
+    error = function(e) NULL
+  )
+  if (is.null(line)) return(invisible(FALSE))
+  con <- tryCatch(file(changes_file, open = "ab"), error = function(e) NULL)
+  if (is.null(con)) return(invisible(FALSE))
+  on.exit(close(con), add = TRUE)
+  writeBin(charToRaw(paste0(enc2utf8(line), "\n")), con)
+  invisible(TRUE)
+}
+
 .dai_read_file <- function(path, start_line = 1, end_line = NULL, base, restrict) {
   tryCatch(
     {
@@ -223,7 +245,7 @@
   )
 }
 
-.dai_create_file <- function(path, content, base, restrict) {
+.dai_create_file <- function(path, content, base, restrict, changes_file = NULL) {
   tryCatch(
     {
       p <- .dai_path_guard(path, base = base, restrict = restrict)
@@ -242,24 +264,43 @@
       if (existed) {
         old_lines <- readLines(p, warn = FALSE, encoding = "UTF-8", skipNul = TRUE)
         writeLines(lines, p, useBytes = TRUE)
+        diff <- .dai_diff_excerpt(old_lines, lines)
+        .dairh_changes_record(changes_file, list(
+          tool = "create_file", path = p, action = "overwrite",
+          adds = length(lines), dels = length(old_lines), diff = diff
+        ))
         paste0(
           c(
             sprintf("OK: \u5DF2\u8986\u76D6 %s\uFF08\u8986\u76D6\u524D %d \u884C\uFF0C\u73B0 %d \u884C\uFF09", p, length(old_lines), length(lines)),
             "\u53D8\u66F4\u7247\u6BB5\uFF08- =\u5220\u9664\uFF0C+ =\u65B0\u589E\uFF09\uFF1A",
-            .dai_diff_excerpt(old_lines, lines)
+            diff
           ),
           collapse = "\n"
         )
       } else {
         writeLines(lines, p, useBytes = TRUE)
-        sprintf("OK: \u5DF2\u521B\u5EFA\u65B0\u6587\u4EF6 %s\uFF08%d \u884C\uFF09", p, length(lines))
+        # 0.10 \u65B0\u5EFA\u6587\u4EF6\u4E5F\u7ED9\u9884\u89C8\uFF08\u524D 10 \u884C\uFF09\u2014\u2014\u201C\u6539\u4E86\u4EC0\u4E48\u201D\u4ECE\u5EFA\u6587\u4EF6\u5F00\u59CB
+        preview <- if (length(lines) > 10L) c(lines[seq_len(10L)], "...") else lines
+        .dairh_changes_record(changes_file, list(
+          tool = "create_file", path = p, action = "create",
+          adds = length(lines), dels = 0L,
+          diff = if (length(preview)) paste0("+ ", preview) else character(0)
+        ))
+        paste0(
+          c(
+            sprintf("OK: \u5DF2\u521B\u5EFA\u65B0\u6587\u4EF6 %s\uFF08%d \u884C\uFF09", p, length(lines)),
+            "\u5185\u5BB9\u9884\u89C8\uFF08\u524D 10 \u884C\uFF09\uFF1A",
+            if (length(preview)) paste0("+ ", preview) else character(0)
+          ),
+          collapse = "\n"
+        )
       }
     },
     error = function(e) paste0("FAIL: ", conditionMessage(e))
   )
 }
 
-.dai_edit_file <- function(path, old_string, new_string, base, restrict) {
+.dai_edit_file <- function(path, old_string, new_string, base, restrict, changes_file = NULL) {
   tryCatch(
     {
       p <- .dai_path_guard(path, base = base, restrict = restrict)
@@ -271,14 +312,40 @@
       new_lines <- strsplit(rep$text, "\n", fixed = TRUE)[[1]]
       writeLines(new_lines, p, useBytes = TRUE)
       dairh_nav(p, 1L)
+      diff <- .dai_diff_excerpt(lines, new_lines)
+      .dairh_changes_record(changes_file, list(
+        tool = "edit_file", path = p, action = "edit",
+        adds = length(new_lines), dels = length(lines), diff = diff
+      ))
       paste0(
         c(
           sprintf("OK: \u5DF2\u7F16\u8F91 %s", p),
           "\u53D8\u66F4\u7247\u6BB5\uFF08- =\u5220\u9664\uFF0C+ =\u65B0\u589E\uFF09\uFF1A",
-          .dai_diff_excerpt(lines, new_lines)
+          diff
         ),
         collapse = "\n"
       )
+    },
+    error = function(e) paste0("FAIL: ", conditionMessage(e))
+  )
+}
+
+# 0.10 \u5220\u9664\u6587\u4EF6\uFF1A\u663E\u5F0F\u5DE5\u5177\u2014\u2014\u4EE5\u5F80\u6A21\u578B\u7ECF run_r_code \u7684 file.remove()
+# \u5220\u6587\u4EF6\uFF0C\u8D26\u672C\u76F2\u533A\uFF1B\u73B0\u5728\u5220\u9664\u4E5F\u8FDB\u4F1A\u8BDD\u8D26\u672C\uFF08action=delete\uFF09\u4E14\u53D7\u6279\u51C6\u95E8\u7BA1\u3002
+.dai_delete_file <- function(path, base, restrict, changes_file = NULL) {
+  tryCatch(
+    {
+      p <- .dai_path_guard(path, base = base, restrict = restrict)
+      if (!file.exists(p)) return(paste0("FAIL: \u6587\u4EF6\u4E0D\u5B58\u5728: ", p))
+      if (dir.exists(p)) return(paste0("FAIL: \u8FD9\u662F\u4E00\u4E2A\u76EE\u5F55\u800C\u975E\u6587\u4EF6\uFF08\u4E0D\u652F\u6301\u9012\u5F52\u5220\u9664\uFF09: ", p))
+      n <- suppressWarnings(length(readLines(p, warn = FALSE, skipNul = TRUE)))
+      ok <- file.remove(p)
+      if (!isTRUE(ok)) return(paste0("FAIL: \u5220\u9664\u5931\u8D25\uFF08\u6587\u4EF6\u53EF\u80FD\u88AB\u5360\u7528\uFF09: ", p))
+      .dairh_changes_record(changes_file, list(
+        tool = "delete_file", path = p, action = "delete",
+        adds = 0L, dels = n, diff = character(0)
+      ))
+      sprintf("OK: \u5DF2\u5220\u9664 %s\uFF08\u539F %d \u884C\uFF09", p, n)
     },
     error = function(e) paste0("FAIL: ", conditionMessage(e))
   )
@@ -524,9 +591,13 @@ dairh_agent_tools <- function(cfg = dairh_config_get(), state = .dairh_new_state
   )
 
   if (allow_edit) {
+    # changes_file \u5728\u8C03\u7528\u65F6\u4ECE state \u8BFB\uFF08\u4E0D\u5728\u6784\u5EFA\u65F6\u6293\uFF09\uFF1A\u9762\u677F\u5728
+    # agent \u6784\u5EFA\u4E4B\u540E\u624D\u8986\u76D6\u4E3A\u4F1A\u8BDD token \u6587\u4EF6\uFF0C\u6784\u5EFA\u65F6\u6293\u4F1A\u62FF\u5230
+    # \u65E7\u9ED8\u8BA4\u503C\u2014\u2014\u8D26\u672C\u5199\u8FDB A \u6587\u4EF6\u3001\u5FBD\u7AE0\u8BFB B \u6587\u4EF6\uFF08\u5B9E\u6D4B\u8E29\u8FC7\uFF09\u3002
     tools$create_file <- ellmer::tool(
       function(path, content) {
-        .dai_create_file(path, content, base = base, restrict = restrict)
+        .dai_create_file(path, content, base = base, restrict = restrict,
+          changes_file = if (!is.null(state)) state$changes_file else NULL)
       },
       "\u521B\u5EFA\u65B0\u6587\u4EF6\uFF08\u6216\u8986\u76D6\u5DF2\u6709\u6587\u4EF6\uFF09\u5E76\u5199\u5165\u5185\u5BB9\u3002\u8986\u76D6\u65F6\u540C\u6837\u5141\u8BB8\uFF0C\u4F46\u4F18\u5148\u4F7F\u7528 edit_file \u505A\u5C0F\u6539\u52A8\u3002",
       arguments = list(
@@ -537,13 +608,25 @@ dairh_agent_tools <- function(cfg = dairh_config_get(), state = .dairh_new_state
 
     tools$edit_file <- ellmer::tool(
       function(path, old_string, new_string) {
-        .dai_edit_file(path, old_string, new_string, base = base, restrict = restrict)
+        .dai_edit_file(path, old_string, new_string, base = base, restrict = restrict,
+          changes_file = if (!is.null(state)) state$changes_file else NULL)
       },
       "\u5BF9\u6587\u4EF6\u505A\u7CBE\u786E\u66FF\u6362\uFF1Aold_string \u5FC5\u987B\u4E0E\u6587\u4EF6\u5185\u5BB9\u9010\u5B57\u7B26\u76F8\u540C\u4E14\u5728\u6587\u4EF6\u4E2D\u552F\u4E00\uFF08\u5EFA\u8BAE\u524D\u540E\u591A\u5E26\u51E0\u884C\u4E0A\u4E0B\u6587\u4FDD\u8BC1\u552F\u4E00\uFF09\u3002new_string \u4E3A\u66FF\u6362\u540E\u7684\u6587\u672C\uFF0C\u53EF\u4EE5\u4E3A\u7A7A\u4E32\uFF08\u5220\u9664\uFF09\u3002",
       arguments = list(
         path = ellmer::type_string("\u76EE\u6807\u6587\u4EF6\u8DEF\u5F84", required = TRUE),
         old_string = ellmer::type_string("\u8981\u66FF\u6362\u7684\u539F\u6587\uFF08\u9010\u5B57\u7B26\u4E00\u81F4\uFF09", required = TRUE),
         new_string = ellmer::type_string("\u66FF\u6362\u540E\u7684\u6587\u672C", required = TRUE)
+      )
+    )
+
+    tools$delete_file <- ellmer::tool(
+      function(path) {
+        .dai_delete_file(path, base = base, restrict = restrict,
+          changes_file = if (!is.null(state)) state$changes_file else NULL)
+      },
+      "\u5220\u9664\u6587\u4EF6\uFF08\u8FDB\u4F1A\u8BDD\u53D8\u66F4\u8D26\u672C\uFF1B\u9700\u6279\u51C6\u95E8\u786E\u8BA4\uFF09\u3002\u4E0D\u652F\u6301\u76EE\u5F55\uFF1B\u5220\u9664\u76EE\u5F55\u8BF7\u4E0E\u7528\u6237\u786E\u8BA4\u540E\u7528 run_r_code\u3002",
+      arguments = list(
+        path = ellmer::type_string("\u76EE\u6807\u6587\u4EF6\u8DEF\u5F84", required = TRUE)
       )
     )
   }

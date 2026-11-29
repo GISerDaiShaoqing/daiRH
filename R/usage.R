@@ -134,7 +134,7 @@
 # \u53D6\u6D88\u7684\u8BF7\u6C42\u662F AssistantPartialTurn\uFF08tokens \u4E3A NA\uFF09\u2014\u2014resolve \u540E\u5168 0\uFF0C\u76F4\u63A5\u8DF3\u8FC7
 # \uFF08\u4E0D\u8BA1\u8D39\u7684\u4E0D\u8BB0\uFF0C\u901F\u5EA6\u4E5F\u4E0D\u5237\u65B0\uFF09\u3002\u5DF2\u77E5\u8FD1\u4F3C\uFF1A\u8D77\u6807\u9898\u8D70 client$clone()\uFF0C\u56DE\u8C03\u6309\u5F15\u7528
 # \u5171\u4EAB\uFF0C\u6807\u9898\u8BF7\u6C42\u4E5F\u4F1A\u8D70\u5230\u8FD9\u91CC\u2014\u2014\u9762\u677F\u4FA7\u6309 turn \u5BF9\u8C61\u4E00\u81F4\u6027\u8FC7\u6EE4\u663E\u793A\uFF0Cjsonl \u7167\u5B9E\u8BB0\u3002
-.dairh_usage_install <- function(client, model) {
+.dairh_usage_install <- function(client, model, base_url = "") {
   if (identical(Sys.getenv("DAIRH_USAGE_LOG"), "0")) return(client)
   renv <- new.env(parent = emptyenv())
   renv$t0 <- Sys.time() # start \u56DE\u8C03\u6CA1\u6302\u4E0A\u4E5F\u6709\u7684\u515C\u5E95\u8D77\u70B9
@@ -167,6 +167,7 @@
         if (is.finite(cv) && cv > 0) cv else NULL
       }, error = function(e) NULL)
       .dairh_usage_log(model, c(usage, list(
+        base_url = if (is.character(base_url) && nzchar(base_url)) base_url else NULL,
         cost = cost,
         duration_s = if (is.finite(dur)) round(dur, 3) else NULL,
         tok_per_s = rate

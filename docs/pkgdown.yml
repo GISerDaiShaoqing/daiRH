@@ -1,8 +1,8 @@
-pandoc: 3.6.3
+pandoc: '3.13'
 pkgdown: 2.2.0
 pkgdown_sha: ~
 articles: {}
-last_built: 2026-11-13T19:16Z
+last_built: 2026-11-29T17:38Z
 urls:
   reference: https://gisersqdai.top/daiRH/reference
   article: https://gisersqdai.top/daiRH/articles

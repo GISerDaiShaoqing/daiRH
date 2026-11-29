@@ -15,12 +15,17 @@ providers) — and since 0.9 speaks three protocol modes: Chat
 Completions, **OpenAI Responses** and **Anthropic Messages** — while
 keeping the console free: the panel runs in an isolated `callr`
 subprocess that talks back to the main R session over a local capability
-bridge. Chinese speaker? The [main documentation is in
-Chinese](https://gisersqdai.top/daiRH/).
+bridge. Since 0.10, mutation tools (`create_file` / `edit_file` /
+`delete_file` / `run_r_code`) can pass an **approval gate** before they
+run — you click allow on an inline card (with a note box that reaches
+the model), everything is logged in a per-session **change ledger** with
+per-call diffs, and sub-agents / title generation can run on a
+**different gateway** than the main model. Chinese speaker? The [main
+documentation is in Chinese](https://gisersqdai.top/daiRH/).
 
 ## Install
 
-``` codeblock
+```codeblock
 install.packages("remotes")
 remotes::install_github("GISerDaiShaoqing/daiRH")
 ```
@@ -33,10 +38,10 @@ in `daiRH Settings`, or use the console CLI with `daiRH::dairh_cli()`.
 
 ###### Built-in toolset
 
-Twelve tools out of the box: read/list/create/edit files, run R in an
-isolated subprocess, R help lookup, workspace summary, editor context,
-plotting, interactive HTML, skills, sub-agents. File operations default
-to the project directory.
+Thirteen tools out of the box: read/list/create/edit/delete files, run R
+in an isolated subprocess, R help lookup, workspace summary, editor
+context, plotting, interactive HTML, skills, sub-agents. File operations
+default to the project directory.
 
 ###### Runtime governance
 
@@ -45,10 +50,14 @@ hooks that can veto or rewrite arguments/results, and full JSONL
 traceability of every tool call (main and sub agents on one timeline) —
 now including per-request reasoning-token breakdowns. A plan/build mode
 switch trims mutation tools at runtime — read-only becomes a fact, not
-advice. New sessions start with a project brief snapshot (git state,
-directory tree, workspace summary) seeded into the system prompt.
-One-click context compaction shows progress, fully backs up the session
-store beforehand as a restorable entry, warns when occupancy crosses a
+advice. Since 0.10 an **approval gate** can hold mutation tools (create
+/ edit / delete / run) before execution until you allow them on an
+inline card — with a note box that reaches the model and a per-session
+**change ledger** (title-bar badge → per-call diffs; CLI `/changes`).
+New sessions start with a project brief snapshot (git state, directory
+tree, workspace summary) seeded into the system prompt. One-click
+context compaction shows progress, fully backs up the session store
+beforehand as a restorable entry, warns when occupancy crosses a
 configurable threshold, and the status bar reports context occupancy as
 the full prompt (input plus cache hits — billing-gateway accurate) with
 per-request usage, duration and output speed appended to a JSONL log.

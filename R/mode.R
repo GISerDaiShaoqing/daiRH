@@ -12,7 +12,7 @@
 # \u8BA1\u5212\u6A21\u5F0F\u88C1\u6389\u7684\u5185\u7F6E\u5DE5\u5177\uFF08\u4E0E dairh_agent_tools \u7684\u6CE8\u518C\u6E05\u5355\u5BF9\u5E94\uFF1B\u81EA\u5B9A\u4E49\u5DE5\u5177\u4E0D\u88C1\uFF0C
 # \u5176\u526F\u4F5C\u7528\u7531\u7528\u6237\u81EA\u8D1F\uFF09
 .dairh_plan_dropped_tools <- c(
-  "create_file", "edit_file", "run_r_code", "show_plot", "show_html"
+  "create_file", "edit_file", "delete_file", "run_r_code", "show_plot", "show_html"
 )
 
 .dairh_is_plan_mode <- function(cfg) {

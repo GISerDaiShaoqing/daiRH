@@ -122,3 +122,84 @@ test_that("temperature resolution: default only when missing; NA stays NA", {
   expect_true(is.na(daiRH:::.dai_resolve_temperature(list(temperature = NA_real_))))
   expect_equal(daiRH:::.dai_resolve_temperature(list(temperature = 0.5)), 0.5)
 })
+
+# 0.10: cross-gateway auxiliary endpoint resolution (delegate/title six flat fields)
+test_that("aux field reader treats blanks and NA sentinel as empty", {
+  f <- daiRH:::.dairh_aux_field
+  expect_identical(f(list(), "delegate_base_url"), "")
+  expect_identical(f(list(delegate_base_url = "  "), "delegate_base_url"), "")
+  expect_identical(f(list(delegate_base_url = "NA"), "delegate_base_url"), "")
+  expect_identical(f(list(delegate_base_url = NA), "delegate_base_url"), "")
+  expect_identical(f(list(delegate_base_url = " https://x/v1 "),
+    "delegate_base_url"), "https://x/v1")
+})
+
+test_that("aux cfg inherits main config when all six fields are empty", {
+  cfg <- dairh_config_default()
+  cfg2 <- daiRH:::.dairh_aux_cfg(cfg, "delegate")
+  expect_identical(cfg2$provider, cfg$provider)
+  expect_identical(cfg2$base_url, cfg$base_url)
+  expect_identical(cfg2$api_key_env, cfg$api_key_env)
+  expect_equal(cfg2$temperature, cfg$temperature)
+})
+
+test_that("aux cfg applies overrides and strips temperature/effort cross-gateway", {
+  cfg <- dairh_config_default()
+  cfg$temperature <- 0.2
+  cfg$reasoning_effort <- "high"
+  cfg$delegate_provider <- "anthropic"
+  cfg$delegate_base_url <- " https://example.invalid/anthropic/v1 "
+  cfg$delegate_api_key_env <- "AUX_KEY"
+  out <- daiRH:::.dairh_aux_cfg(cfg, "delegate")
+  expect_identical(out$provider, "anthropic")
+  expect_identical(out$base_url, "https://example.invalid/anthropic/v1")
+  expect_identical(out$api_key_env, "AUX_KEY")
+  expect_identical(out$api_key, "")
+  expect_true(is.na(out$temperature))
+  expect_identical(out$reasoning_effort, "")
+})
+
+test_that("partial aux overrides still strip temperature/effort", {
+  cfg <- dairh_config_default()
+  cfg$title_base_url <- "https://example.invalid/v1"
+  out <- daiRH:::.dairh_aux_cfg(cfg, "title")
+  expect_identical(out$base_url, "https://example.invalid/v1")
+  expect_identical(out$provider, cfg$provider)
+  expect_true(is.na(out$temperature))
+})
+
+# 0.10: usage ledger carries base_url so same-model cross-gateway stays separable
+test_that("usage jsonl rows include base_url when provided", {
+  tmp <- file.path(tempdir(), paste0("daiRH-test-usage-url-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  dir.create(tmp, recursive = TRUE)
+  options(daiRH.usage_dir = tmp)
+  on.exit(options(daiRH.usage_dir = NULL), add = TRUE)
+
+  daiRH:::.dairh_usage_log("m1", list(input = 10, output = 5,
+    base_url = "https://example.invalid/v1"), ok = TRUE)
+  p <- file.path(tmp, "usage.jsonl")
+  expect_true(file.exists(p))
+  line <- jsonlite::fromJSON(p, simplifyVector = TRUE)
+  expect_identical(as.character(line$base_url[[1]]), "https://example.invalid/v1")
+
+  # rows without base_url stay lean (backward compatible)
+  daiRH:::.dairh_usage_log("m1", list(input = 1, output = 1), ok = TRUE)
+  lines <- readLines(p, warn = FALSE)
+  expect_false(grepl("base_url", lines[[length(lines)]], fixed = TRUE))
+})
+
+# 0.10: auxiliary endpoints construct offline for all four providers
+test_that("aux endpoint client constructs offline for all providers", {
+  for (pv in c("ollama", "openai_compatible", "openai", "anthropic")) {
+    cfg <- dairh_config_default()
+    cfg$provider <- pv
+    cfg$model <- "dummy-model"
+    cfg$base_url <- "https://example.invalid/v1"
+    cfg$api_key_env <- "DAI_AUX_TEST_KEY"
+    cl <- daiRH:::.dairh_aux_cfg(cfg, "delegate")
+    out <- tryCatch(dairh_client(cl, system_prompt = "x"),
+      error = function(e) NULL)
+    expect_false(is.null(out), info = pv)
+  }
+})

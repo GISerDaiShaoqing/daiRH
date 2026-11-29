@@ -22,22 +22,21 @@ RStudio 的 Viewer 面板。
 
 ## 安装
 
-``` r
-# 方式一：源码直装（推荐；注意 Windows 下对本地目录用 type="source"，
-# win.binary 的打包-解包路线在部分机器上会报 unzip 错误）
-install.packages("path/to/daiRH", repos = NULL, type = "source")
-
-# 想装进系统库而不是用户库，加 lib 参数：
-# install.packages("path/to/daiRH",
-#                  repos = NULL, type = "source",
-#                  lib = .Library)
-
-# 方式二：命令行
-# "R.exe" --vanilla CMD INSTALL --no-multiarch path/to/daiRH
-
-# 方式三：devtools
-devtools::install("path/to/daiRH")
-```
+\
+`# 方式一：源码直装（推荐；注意 Windows 下对本地目录用 type="source"，`\
+`# win.binary 的打包-解包路线在部分机器上会报 unzip 错误）`\
+[`install.packages`](https://rdrr.io/r/utils/install.packages.html)`(``"path/to/daiRH"``, repos ``=`` ``NULL``, type ``=`` ``"source"``)`\
+\
+`# 想装进系统库而不是用户库，加 lib 参数：`\
+`# install.packages("path/to/daiRH",`\
+`#                  repos = NULL, type = "source",`\
+`#                  lib = .Library)`\
+\
+`# 方式二：命令行`\
+`# "R.exe" --vanilla CMD INSTALL --no-multiarch path/to/daiRH`\
+\
+`# 方式三：devtools`\
+`devtools``::`[`install`](https://devtools.r-lib.org/reference/install.html)`(``"path/to/daiRH"``)`
 
 ## 使用
 
@@ -85,17 +84,17 @@ Agent 会：`list_files` 看项目 → `create_file` 写脚本 → `run_r_code`
 
 不想开面板？控制台里直接跑：
 
-``` r
-daiRH::dairh_cli()
-```
+\
+`daiRH``::`[`dairh_cli`](https://gisersqdai.top/daiRH/reference/dairh_cli.md)`(``)`
 
 ASCII 大字启动横幅（带动画）→ `daiRH ❯`
 提示符循环：任务直接敲，模型流式输出、
 工具调用过程实时回显，每轮结束报”工具调用 N 步 / 预算”。 `/help`
 看命令，`/clear` 开新会话，`/plan` `/build`
 切换计划/构建模式（当场生效）， `/compact` 压缩上下文，`/tools`
-列工具，`/exit` 退出。 运行期间控制台被占用（同 gadget
-模式）；硬预算/钩子/trace 与面板完全同一套 harness。
+列工具，`/changes` 看本会话文件变更账本，`/exit` 退出。
+运行期间控制台被占用（同 gadget 模式）；硬预算/钩子/trace
+与面板完全同一套 harness。
 
 ### 关闭助手（运行模式说明）
 
@@ -113,9 +112,8 @@ ASCII 大字启动横幅（带动画）→ `daiRH ❯`
 
 配置持久化在：
 
-``` r
-file.path(tools::R_user_dir("daiRH", "config"), "config.json")
-```
+\
+[`file.path`](https://rdrr.io/r/base/file.path.html)`(``tools``::`[`R_user_dir`](https://rdrr.io/r/tools/userdir.html)`(``"daiRH"``, ``"config"``)``, ``"config.json"``)`
 
 | 字段 | 说明 |
 |----|----|
@@ -147,6 +145,9 @@ file.path(tools::R_user_dir("daiRH", "config"), "config.json")
 | `allow_subagent` | 是否注册 `delegate_task` 子代理委派工具（默认开；深度锁 1 层） |
 | `subagent_max_steps` | 子代理单轮硬步数（默认 8） |
 | `delegate_model` | 子代理用模型（0.7）：留空 = 主模型；填轻量模型省额度（usage 日志 model 字段自动跟随） |
+| `confirm` / `confirm_timeout` / `confirm_tools` | 变更前批准门（0.10，默认 off）：on = create/edit/delete/run 四类工具执行前弹批准卡等你点头；超时自动拒绝（默认 120 秒）；受门清单可含自定义工具 |
+| `delegate_provider` / `delegate_base_url` / `delegate_api_key_env` | 子代理跨网关接入面（0.10；留空 = 跟主网关）；第二把 key 只经环境变量名 |
+| `title_provider` / `title_base_url` / `title_api_key_env` | 起标题跨网关接入面（0.10；留空 = 跟主网关）；用量 JSONL 带 `base_url` 列分账 |
 
 > 网页版白嫖路线：本地起任意 “web → OpenAI 兼容” 网关，设置里 provider
 > 选 `OpenAI 兼容`、`base_url` 指过去即可，插件零改动。
@@ -167,7 +168,7 @@ key（网页登录 cookie 不是 key）。
 不只是聊天壳——每次工具调用都会经过统一的 harness 层：
 
     面板 UI ──► Agent 会话（dairh_new_agent）
-                 ├─ ① 工具注册表：内置 12 工具 + dairh_register_tool() 注册的自定义工具
+                 ├─ ① 工具注册表：内置 13 工具 + dairh_register_tool() 注册的自定义工具
                  ├─ ② 工具包装器：pre/post 钩子 → 硬步数预算 → 执行 → trace 留痕
                  └─ ③ tools_profile 脚本：面板启动时自动 source（跨进程注册通道）
 
@@ -175,14 +176,13 @@ key（网页登录 cookie 不是 key）。
 
 把项目特有的能力教给 Agent：
 
-``` r
-dairh_register_tool(
-  "load_my_data",
-  function(path) paste0("OK: 已加载 ", path),
-  "读取本项目约定的数据文件并返回结构摘要。数据不存在时返回 FAIL 开头的说明。",
-  arguments = list(path = ellmer::type_string("数据文件路径", required = TRUE))
-)
-```
+\
+[`dairh_register_tool`](https://gisersqdai.top/daiRH/reference/dairh_register_tool.md)`(`\
+`  ``"load_my_data"``,`\
+`  ``function``(``path``)`` `[`paste0`](https://rdrr.io/r/base/paste.html)`(``"OK: 已加载 "``, ``path``)``,`\
+`  ``"读取本项目约定的数据文件并返回结构摘要。数据不存在时返回 FAIL 开头的说明。"``,`\
+`  arguments ``=`` `[`list`](https://rdrr.io/r/base/list.html)`(``path ``=`` ``ellmer``::`[`type_string`](https://ellmer.tidyverse.org/reference/type_boolean.html)`(``"数据文件路径"``, required ``=`` ``TRUE``)``)`\
+`)`
 
 ### 钩子（拦截、改写参数与改写结果）
 
@@ -191,18 +191,17 @@ dairh_register_tool(
   则**改写参数**后放行（改写动作记入 trace）
 - `post_tool`：`function(name, args, result)`，返回字符串即替换工具结果（如脱敏）
 
-``` r
-dairh_add_hook("pre_tool", function(name, args) {
-  if (name %in% c("read_file", "edit_file") &&
-      grepl("Renviron|\\.env$", args$path %||% "")) "敏感文件禁止读写"
-})
-# 参数改写：统一收紧 run_r_code 的超时
-dairh_add_hook("pre_tool", function(name, args) {
-  if (identical(name, "run_r_code")) {
-    dairh_rewrite_args(list(code = args$code, timeout_sec = 120))
-  }
-})
-```
+\
+[`dairh_add_hook`](https://gisersqdai.top/daiRH/reference/dairh_add_hook.md)`(``"pre_tool"``, ``function``(``name``, ``args``)`` ``{`\
+`  ``if`` ``(``name`` `[`%in%`](https://rdrr.io/r/base/match.html)` `[`c`](https://rdrr.io/r/base/c.html)`(``"read_file"``, ``"edit_file"``)`` ``&&`\
+`      `[`grepl`](https://rdrr.io/r/base/grep.html)`(``"Renviron|\\.env$"``, ``args``$``path`` `[`%||%`](https://rdrr.io/r/base/Control.html)` ``""``)``)`` ``"敏感文件禁止读写"`\
+`}``)`\
+`# 参数改写：统一收紧 run_r_code 的超时`\
+[`dairh_add_hook`](https://gisersqdai.top/daiRH/reference/dairh_add_hook.md)`(``"pre_tool"``, ``function``(``name``, ``args``)`` ``{`\
+`  ``if`` ``(`[`identical`](https://rdrr.io/r/base/identical.html)`(``name``, ``"run_r_code"``)``)`` ``{`\
+`    `[`dairh_rewrite_args`](https://gisersqdai.top/daiRH/reference/dairh_rewrite_args.md)`(`[`list`](https://rdrr.io/r/base/list.html)`(``code ``=`` ``args``$``code``, timeout_sec ``=`` ``120``)``)`\
+`  ``}`\
+`}``)`
 
 ### 子代理委派（delegate_task）
 
@@ -212,7 +211,39 @@ Chat 带着同样的 工具集去跑（上下文隔离，子代理看不到主�
 `subagent_max_steps`）。适合”跑一遍测试汇总失败项”“独立调研某个包的用法”这类跑腿活。
 委派是同步的，期间面板不流式回显子过程。`delegate_model`
 可让子代理走轻量模型 （留空 = 主模型；usage 日志的 model
-字段自动跟随，省了多少对账即知）。
+字段自动跟随，省了多少对账即知）。 0.10
+起子代理还能走**另一家网关**：`delegate_base_url` +
+`delegate_api_key_env` （+可选
+`delegate_provider`）——主模型吃套餐、跑腿活甩便宜端点，各花各的账。
+
+### 变更前批准门（0.10）
+
+写文件/建文件/删文件/运行代码这四类”有副作用”的工具，可以在执行前**等你点头**：
+设置里把「变更前批准门」切到”开”，Agent
+每次发起这类调用时，聊天流下方会弹出
+批准卡——卡片上显示改哪个文件/规模多大（路径 + 增删行数），附言框里可以给
+Agent 留言，然后「允许一次 / 本会话总是允许 /
+驳回并附言」。驳回的意见会原文送达模型
+（`FAIL: …用户附言：…`），它按你的话调整方案，而不是机械重试。
+
+- 超时自动拒绝（`confirm_timeout` 默认 120
+  秒，向安全侧失败）；决定全部记入 trace
+- 受门工具清单可配（`confirm_tools`，可含自定义工具）；批准门随委派继承
+- 控制台 CLI 走终端 y/n 提示；默认关闭（`confirm` =
+  off，行为与旧版一致）
+- 治理光谱三档：**构建**（全信任）⇄ **批准**（逐次/会话级放行）⇄
+  **计划**（物理裁剪）
+
+### 变更账本（0.10）
+
+“AI 到底改了什么”不用翻聊天记录：create/edit/delete
+成功后自动记入会话账本， 标题栏「变更 N」徽章实时计数，点开逐条看**时间
+/ 工具 / 路径 / 增删行数 / diff 片段**； CLI 用 `/changes`
+看同一本账。账本是会话级文件，随面板关闭消失（变更内容本身
+都在聊天历史与 trace 里可追溯）。 0.10
+起子代理还能走**另一家网关**：`delegate_base_url` +
+`delegate_api_key_env` （+可选
+`delegate_provider`）——主模型吃套餐、跑腿活甩便宜端点，各花各的账。
 
 ### 计划/构建模式（热切换）
 
@@ -220,8 +251,8 @@ Chat 带着同样的 工具集去跑（上下文隔离，子代理看不到主�
 `/build`）**当场切换，对话与硬预算计数都不丢**：
 
 - **构建（build，默认）**：全工具，主口径。
-- **计划（plan）**：只读调研——`create_file` / `edit_file` / `run_r_code`
-  / `show_plot` / `show_html`
+- **计划（plan）**：只读调研——`create_file` / `edit_file` /
+  `delete_file` / `run_r_code` / `show_plot` / `show_html`
   在运行时**物理裁剪**（不是提示词劝告），系统提示词 换成”调研 +
   交付结构化计划（发现 / 方案 / 涉及文件 / 步骤 / 待确认）“口径；
   `delegate_task` 保留且子代理继承同一模式（天然只读），独立调研照常。
@@ -251,10 +282,9 @@ FAIL，模型会总结阶段成果收尾；**用户下一条消息自动重置�
 jsonl；硬预算回合重置
 （turn_reset）和面板清空对话（session_reset）也会留痕：
 
-``` r
-daiRH::dairh_trace_path()   # 当前/最近一次会话的 trace 文件
-daiRH::dairh_trace(10)      # 最近 10 条记录（data.frame）
-```
+\
+`daiRH``::`[`dairh_trace_path`](https://gisersqdai.top/daiRH/reference/dairh_trace_path.md)`(``)``   ``# 当前/最近一次会话的 trace 文件`\
+`daiRH``::`[`dairh_trace`](https://gisersqdai.top/daiRH/reference/dairh_trace.md)`(``10``)``      ``# 最近 10 条记录（data.frame）`
 
 文件在
 `tools::R_user_dir("daiRH", "cache")/traces/`，可在设置里关掉（trace =
@@ -267,11 +297,10 @@ R 脚本（推荐用绝对路径），设置里 `tools_profile`
 指向它——每次面板启动自动
 source（同一进程同一文件只执行一次，改动后重开面板生效）：
 
-``` r
-# C:/Users/me/dairh-profile.R
-dairh_register_tool("load_my_data", ..., overwrite = TRUE)
-dairh_add_hook("pre_tool", ..., name = "guard-env")
-```
+\
+`# C:/Users/me/dairh-profile.R`\
+[`dairh_register_tool`](https://gisersqdai.top/daiRH/reference/dairh_register_tool.md)`(``"load_my_data"``, ``...``, overwrite ``=`` ``TRUE``)`\
+[`dairh_add_hook`](https://gisersqdai.top/daiRH/reference/dairh_add_hook.md)`(``"pre_tool"``, ``...``, name ``=`` ``"guard-env"``)`
 
 ### 会话历史抽屉（后台面板）
 
@@ -333,15 +362,14 @@ cache_read 之和，缓存命中的部分照样占窗口；0.8 修：缓存计�
 
 ## 开发
 
-``` r
-devtools::load_all("path/to/daiRH")
-testthat::test_dir("path/to/daiRH/tests/testthat", package = "daiRH")
-```
+\
+`devtools``::`[`load_all`](https://devtools.r-lib.org/reference/load_all.html)`(``"path/to/daiRH"``)`\
+`testthat``::`[`test_dir`](https://testthat.r-lib.org/reference/test_dir.html)`(``"path/to/daiRH/tests/testthat"``, package ``=`` ``"daiRH"``)`
 
 代码结构见 `R/`：`config.R`（配置/预设）、`client.R`（provider
 与模型列表）、 `harness.R`（工具注册表/钩子/硬预算/trace，harness
-核心）、`tools_agent.R`（12 个内置工具）、
-`agent.R`（系统提示/会话组装）、`mode.R`（计划/构建模式与热切换）、`context.R`（RStudio
+核心）、`tools_agent.R`（13 个内置工具）、
+`gate.R`（变更前批准门）、`agent.R`（系统提示/会话组装）、`mode.R`（计划/构建模式与热切换）、`context.R`（RStudio
 上下文）、
 `app_shiny.R`（面板与设置）、`background.R`（后台模式与面板进程管理）、
 `cli.R`（控制台 CLI）、`addin.R`（Addin 入口，注册于

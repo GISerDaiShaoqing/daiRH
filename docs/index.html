@@ -31,7 +31,7 @@
 
     <a class="navbar-brand me-2" href="index.html">daiRH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.10.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -147,7 +147,7 @@
 <p>不想开面板？控制台里直接跑：</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">daiRH</span><span class="fu">::</span><span class="fu"><a href="reference/dairh_cli.html">dairh_cli</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<p>ASCII 大字启动横幅（带动画）→ <code>daiRH ❯</code> 提示符循环：任务直接敲，模型流式输出、 工具调用过程实时回显，每轮结束报”工具调用 N 步 / 预算”。 <code>/help</code> 看命令，<code>/clear</code> 开新会话，<code>/plan</code> <code>/build</code> 切换计划/构建模式（当场生效）， <code>/compact</code> 压缩上下文，<code>/tools</code> 列工具，<code>/exit</code> 退出。 运行期间控制台被占用（同 gadget 模式）；硬预算/钩子/trace 与面板完全同一套 harness。</p>
+<p>ASCII 大字启动横幅（带动画）→ <code>daiRH ❯</code> 提示符循环：任务直接敲，模型流式输出、 工具调用过程实时回显，每轮结束报”工具调用 N 步 / 预算”。 <code>/help</code> 看命令，<code>/clear</code> 开新会话，<code>/plan</code> <code>/build</code> 切换计划/构建模式（当场生效）， <code>/compact</code> 压缩上下文，<code>/tools</code> 列工具，<code>/changes</code> 看本会话文件变更账本，<code>/exit</code> 退出。 运行期间控制台被占用（同 gadget 模式）；硬预算/钩子/trace 与面板完全同一套 harness。</p>
 </div>
 <div class="section level3">
 <h3 id="关闭助手运行模式说明">关闭助手（运行模式说明）<a class="anchor" aria-label="anchor" href="#%E5%85%B3%E9%97%AD%E5%8A%A9%E6%89%8B%E8%BF%90%E8%A1%8C%E6%A8%A1%E5%BC%8F%E8%AF%B4%E6%98%8E"></a>
@@ -294,6 +294,24 @@
 <td><code>delegate_model</code></td>
 <td>子代理用模型（0.7）：留空 = 主模型；填轻量模型省额度（usage 日志 model 字段自动跟随）</td>
 </tr>
+<tr>
+<td>
+<code>confirm</code> / <code>confirm_timeout</code> / <code>confirm_tools</code>
+</td>
+<td>变更前批准门（0.10，默认 off）：on = create/edit/delete/run 四类工具执行前弹批准卡等你点头；超时自动拒绝（默认 120 秒）；受门清单可含自定义工具</td>
+</tr>
+<tr>
+<td>
+<code>delegate_provider</code> / <code>delegate_base_url</code> / <code>delegate_api_key_env</code>
+</td>
+<td>子代理跨网关接入面（0.10；留空 = 跟主网关）；第二把 key 只经环境变量名</td>
+</tr>
+<tr>
+<td>
+<code>title_provider</code> / <code>title_base_url</code> / <code>title_api_key_env</code>
+</td>
+<td>起标题跨网关接入面（0.10；留空 = 跟主网关）；用量 JSONL 带 <code>base_url</code> 列分账</td>
+</tr>
 </tbody>
 </table>
 <blockquote>
@@ -306,7 +324,7 @@
 </h2>
 <p>不只是聊天壳——每次工具调用都会经过统一的 harness 层：</p>
 <pre><code>面板 UI ──► Agent 会话（dairh_new_agent）
-             ├─ ① 工具注册表：内置 12 工具 + dairh_register_tool() 注册的自定义工具
+             ├─ ① 工具注册表：内置 13 工具 + dairh_register_tool() 注册的自定义工具
              ├─ ② 工具包装器：pre/post 钩子 → 硬步数预算 → 执行 → trace 留痕
              └─ ③ tools_profile 脚本：面板启动时自动 source（跨进程注册通道）</code></pre>
 <div class="section level3">
@@ -345,7 +363,23 @@
 <div class="section level3">
 <h3 id="子代理委派delegate_task">子代理委派（delegate_task）<a class="anchor" aria-label="anchor" href="#%E5%AD%90%E4%BB%A3%E7%90%86%E5%A7%94%E6%B4%BEdelegate_task"></a>
 </h3>
-<p>独立子任务不用占用主对话：主 Agent 调 <code>delegate_task(task)</code>，一个全新的 Chat 带着同样的 工具集去跑（上下文隔离，子代理看不到主对话；深度锁 1 层防递归；独立硬预算 <code>subagent_max_steps</code>）。适合”跑一遍测试汇总失败项”“独立调研某个包的用法”这类跑腿活。 委派是同步的，期间面板不流式回显子过程。<code>delegate_model</code> 可让子代理走轻量模型 （留空 = 主模型；usage 日志的 model 字段自动跟随，省了多少对账即知）。</p>
+<p>独立子任务不用占用主对话：主 Agent 调 <code>delegate_task(task)</code>，一个全新的 Chat 带着同样的 工具集去跑（上下文隔离，子代理看不到主对话；深度锁 1 层防递归；独立硬预算 <code>subagent_max_steps</code>）。适合”跑一遍测试汇总失败项”“独立调研某个包的用法”这类跑腿活。 委派是同步的，期间面板不流式回显子过程。<code>delegate_model</code> 可让子代理走轻量模型 （留空 = 主模型；usage 日志的 model 字段自动跟随，省了多少对账即知）。 0.10 起子代理还能走<strong>另一家网关</strong>：<code>delegate_base_url</code> + <code>delegate_api_key_env</code> （+可选 <code>delegate_provider</code>）——主模型吃套餐、跑腿活甩便宜端点，各花各的账。</p>
+</div>
+<div class="section level3">
+<h3 id="变更前批准门010">变更前批准门（0.10）<a class="anchor" aria-label="anchor" href="#%E5%8F%98%E6%9B%B4%E5%89%8D%E6%89%B9%E5%87%86%E9%97%A8010"></a>
+</h3>
+<p>写文件/建文件/删文件/运行代码这四类”有副作用”的工具，可以在执行前<strong>等你点头</strong>： 设置里把「变更前批准门」切到”开”，Agent 每次发起这类调用时，聊天流下方会弹出 批准卡——卡片上显示改哪个文件/规模多大（路径 + 增删行数），附言框里可以给 Agent 留言，然后「允许一次 / 本会话总是允许 / 驳回并附言」。驳回的意见会原文送达模型 （<code>FAIL: …用户附言：…</code>），它按你的话调整方案，而不是机械重试。</p>
+<ul>
+<li>超时自动拒绝（<code>confirm_timeout</code> 默认 120 秒，向安全侧失败）；决定全部记入 trace</li>
+<li>受门工具清单可配（<code>confirm_tools</code>，可含自定义工具）；批准门随委派继承</li>
+<li>控制台 CLI 走终端 y/n 提示；默认关闭（<code>confirm</code> = off，行为与旧版一致）</li>
+<li>治理光谱三档：<strong>构建</strong>（全信任）⇄ <strong>批准</strong>（逐次/会话级放行）⇄ <strong>计划</strong>（物理裁剪）</li>
+</ul>
+</div>
+<div class="section level3">
+<h3 id="变更账本010">变更账本（0.10）<a class="anchor" aria-label="anchor" href="#%E5%8F%98%E6%9B%B4%E8%B4%A6%E6%9C%AC010"></a>
+</h3>
+<p>“AI 到底改了什么”不用翻聊天记录：create/edit/delete 成功后自动记入会话账本， 标题栏「变更 N」徽章实时计数，点开逐条看<strong>时间 / 工具 / 路径 / 增删行数 / diff 片段</strong>； CLI 用 <code>/changes</code> 看同一本账。账本是会话级文件，随面板关闭消失（变更内容本身 都在聊天历史与 trace 里可追溯）。 0.10 起子代理还能走<strong>另一家网关</strong>：<code>delegate_base_url</code> + <code>delegate_api_key_env</code> （+可选 <code>delegate_provider</code>）——主模型吃套餐、跑腿活甩便宜端点，各花各的账。</p>
 </div>
 <div class="section level3">
 <h3 id="计划构建模式热切换">计划/构建模式（热切换）<a class="anchor" aria-label="anchor" href="#%E8%AE%A1%E5%88%92%E6%9E%84%E5%BB%BA%E6%A8%A1%E5%BC%8F%E7%83%AD%E5%88%87%E6%8D%A2"></a>
@@ -355,7 +389,7 @@
 <li>
 <strong>构建（build，默认）</strong>：全工具，主口径。</li>
 <li>
-<strong>计划（plan）</strong>：只读调研——<code>create_file</code> / <code>edit_file</code> / <code>run_r_code</code> / <code>show_plot</code> / <code>show_html</code> 在运行时<strong>物理裁剪</strong>（不是提示词劝告），系统提示词 换成”调研 + 交付结构化计划（发现 / 方案 / 涉及文件 / 步骤 / 待确认）“口径； <code>delegate_task</code> 保留且子代理继承同一模式（天然只读），独立调研照常。</li>
+<strong>计划（plan）</strong>：只读调研——<code>create_file</code> / <code>edit_file</code> / <code>delete_file</code> / <code>run_r_code</code> / <code>show_plot</code> / <code>show_html</code> 在运行时<strong>物理裁剪</strong>（不是提示词劝告），系统提示词 换成”调研 + 交付结构化计划（发现 / 方案 / 涉及文件 / 步骤 / 待确认）“口径； <code>delegate_task</code> 保留且子代理继承同一模式（天然只读），独立调研照常。</li>
 </ul>
 <p><code>mode</code> 配置项管新会话默认值（设置页可选）；面板内热切换不写配置文件。</p>
 </div>
@@ -436,7 +470,7 @@
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">devtools</span><span class="fu">::</span><span class="fu"><a href="https://devtools.r-lib.org/reference/load_all.html" class="external-link">load_all</a></span><span class="op">(</span><span class="st">"path/to/daiRH"</span><span class="op">)</span></span>
 <span><span class="fu">testthat</span><span class="fu">::</span><span class="fu"><a href="https://testthat.r-lib.org/reference/test_dir.html" class="external-link">test_dir</a></span><span class="op">(</span><span class="st">"path/to/daiRH/tests/testthat"</span>, package <span class="op">=</span> <span class="st">"daiRH"</span><span class="op">)</span></span></code></pre></div>
-<p>代码结构见 <code>R/</code>：<code>config.R</code>（配置/预设）、<code>client.R</code>（provider 与模型列表）、 <code>harness.R</code>（工具注册表/钩子/硬预算/trace，harness 核心）、<code>tools_agent.R</code>（12 个内置工具）、 <code>agent.R</code>（系统提示/会话组装）、<code>mode.R</code>（计划/构建模式与热切换）、<code>context.R</code>（RStudio 上下文）、 <code>app_shiny.R</code>（面板与设置）、<code>background.R</code>（后台模式与面板进程管理）、 <code>cli.R</code>（控制台 CLI）、<code>addin.R</code>（Addin 入口，注册于 <code>inst/rstudio/addins.dcf</code>）。 维护约定与常用命令见 <a href="AGENTS.html"><code>AGENTS.md</code></a>。</p>
+<p>代码结构见 <code>R/</code>：<code>config.R</code>（配置/预设）、<code>client.R</code>（provider 与模型列表）、 <code>harness.R</code>（工具注册表/钩子/硬预算/trace，harness 核心）、<code>tools_agent.R</code>（13 个内置工具）、 <code>gate.R</code>（变更前批准门）、<code>agent.R</code>（系统提示/会话组装）、<code>mode.R</code>（计划/构建模式与热切换）、<code>context.R</code>（RStudio 上下文）、 <code>app_shiny.R</code>（面板与设置）、<code>background.R</code>（后台模式与面板进程管理）、 <code>cli.R</code>（控制台 CLI）、<code>addin.R</code>（Addin 入口，注册于 <code>inst/rstudio/addins.dcf</code>）。 维护约定与常用命令见 <a href="AGENTS.html"><code>AGENTS.md</code></a>。</p>
 </div>
 <div class="section level2">
 <h2 id="作者">作者<a class="anchor" aria-label="anchor" href="#%E4%BD%9C%E8%80%85"></a>

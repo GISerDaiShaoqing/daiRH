@@ -81,13 +81,14 @@ CLI（[`dairh_cli()`](https://gisersqdai.top/daiRH/reference/dairh_cli.md)）。
 
 | 文件 | 职责 |
 |----|----|
-| `R/config.R` | 配置读写/预设表（`DAI_LLM_PRESETS`）/coerce 模板（0.9 加 `compact_hint`/`title_model`） |
-| `R/client.R` | provider→ellmer 客户端、模型列表、opencode 会话头（0.9 地板 ellmer ≥ 0.5.1：思考强度单通道 params，api_args 旁路已撤） |
-| `R/harness.R` | 注册表、钩子（拦截/参数改写）、硬预算、trace 写入（harness 核心） |
+| `R/config.R` | 配置读写/预设表（`DAI_LLM_PRESETS`）/coerce 模板（0.9 加 `compact_hint`/`title_model`；0.10 加 `confirm`/`confirm_timeout`/`confirm_tools` 与 delegate\_*/title\_* 跨网关六字段） |
+| `R/client.R` | provider→ellmer 客户端、模型列表、opencode 会话头（0.9 地板 ellmer ≥ 0.5.1：思考强度单通道 params，api_args 旁路已撤）；0.10 起 `.dairh_aux_cfg` 解析跨网关轻量接入面（delegate/title），usage 挂点带 `base_url` |
+| `R/gate.R` | 批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（mirai worker ⇄ Shiny 主线程），CLI 走终端 y/n，`gate$ask_fn` 可注入自定义后端；超时自动拒绝（向安全侧失败） |
+| `R/harness.R` | 注册表、钩子（拦截/参数改写）、硬预算、trace 写入（harness 核心）；0.10 起工具统一通道在钩子后、执行前挂批准门（trace 记 `gate` 字段） |
 | `R/tools_agent.R` | 内置工具（含 `.dai_path_guard` 路径限制闸；名单与 harness.R 的 `.dairh_builtin_tools()` 保持同步） |
 | `R/agent.R` | 系统提示词、[`dairh_new_agent()`](https://gisersqdai.top/daiRH/reference/dairh_new_agent.md) 组装 |
 | `R/mode.R` | 计划/构建模式：`.dairh_set_mode()` 热切换核心（复用同一 state env 重建工具集 + `set_system_prompt`/`set_tools` 原地换，trace 记 `mode` 事件）；`.dairh_plan_dropped_tools` 是计划模式物理裁剪清单 |
-| `R/subagent.R` | 子代理委派（delegate_task：独立 Chat、深度锁 1 层、独立预算；0.7 起 `cfg$delegate_model` 可指定子代理模型） |
+| `R/subagent.R` | 子代理委派（delegate_task：独立 Chat、深度锁 1 层、独立预算；0.7 起 `cfg$delegate_model` 可指定子代理模型；0.10 起批准门随委派继承 + delegate\_\* 跨网关接入面） |
 | `R/skills.R` | 技能库（约定目录 + read_skill 工具的渐进加载） |
 | `R/compact.R` | 上下文压缩核心（transcript 渲染 / 主模型一次性摘要 / set_turns 重水合 / 预算重置；面板按钮与 CLI /compact 共用） |
 | `R/usage.R` | token 用量日志（[`dairh_client()`](https://gisersqdai.top/daiRH/reference/dairh_client.md) 构造时经 `on_request_start`/`on_request_end` 回调对单漏斗挂点；0.7 起行内含 `duration_s`/`tok_per_s`，并把 rate env 挂 `attr(client,".dairh_rate")` 供面板显示 tok/s；0.9 起行内可选 `reasoning_tokens`——从 `turn@json` 原始响应取明细，未上报时整字段省略——另有 `.dairh_ctx_hot` 压缩提示阈值门；`DAIRH_USAGE_LOG=0` 旁路；测试用 `options(daiRH.usage_dir=)` 换目录） |

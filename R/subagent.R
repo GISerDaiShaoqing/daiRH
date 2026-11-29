@@ -37,6 +37,13 @@
   sub_state <- .dairh_new_state(cfg)
   sub_state$budget <- steps
   sub_state$tag <- "sub"
+  # 0.10 \u6279\u51C6\u95E8\u968F\u59D4\u6D3E\u7EE7\u627F\uFF1A\u5B50\u4EE3\u7406\u7684\u53D8\u66F4\u7C7B\u8C03\u7528\u540C\u6837\u7B49\u6279\u51C6
+  # \uFF08\u9762\u677F\u6A21\u4E0B\u7ECF\u540C\u4E00\u6587\u4EF6\u901A\u9053\u51FA\u5361\uFF0C\u6807\u6CE8\u5B50\u4EE3\u7406\uFF1B\u7236\u672A\u542F\u7528\u5219\u4FDD\u6301 NULL\uFF09\u3002
+  if (!is.null(state) && !is.null(state$gate)) sub_state$gate <- state$gate
+  # 0.10 \u53D8\u66F4\u8D26\u672C\u540C\u672C\uFF1A\u5B50\u4EE3\u7406\u7684\u6587\u4EF6\u53D8\u66F4\u8BB0\u5165\u540C\u4E00\u4F1A\u8BDD\u8D26\u672C
+  if (!is.null(state) && !is.null(state$changes_file)) {
+    sub_state$changes_file <- state$changes_file
+  }
   tools <- dairh_agent_tools(cfg, state = sub_state, exclude = "delegate_task")
 
   t0 <- Sys.time()
@@ -58,6 +65,9 @@
     sub_cfg <- cfg
     dm <- suppressWarnings(trimws(as.character(cfg$delegate_model %||% ""))[[1]])
     if (length(dm) == 1L && !is.na(dm) && nzchar(dm)) sub_cfg$model <- dm
+    # 0.10 \u8DE8\u7F51\u5173\uFF1Adelegate_provider/base_url/api_key_env \u975E\u7A7A = \u5B50\u4EE3\u7406\u8D70\u7B2C\u4E8C\u5957\u63A5\u5165\u9762
+    # \uFF08temperature/effort \u4E0D\u8F6C\u53D1\uFF1Bjsonl \u7684 base_url \u5217\u81EA\u52A8\u533A\u5206\u4E3B/aux \u7F51\u5173\uFF09\u3002
+    sub_cfg <- .dairh_aux_cfg(sub_cfg, "delegate")
     sub_client <- dairh_client(sub_cfg, system_prompt = .dairh_subagent_prompt(cfg))
     for (nm in names(tools)) sub_client$register_tool(tools[[nm]])
     sub_state$client <- sub_client

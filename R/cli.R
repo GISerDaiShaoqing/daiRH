@@ -137,6 +137,33 @@
       }
       "ok"
     },
+    "/changes" = {
+      # 0.10 \u53D8\u66F4\u8D26\u672C\uFF1A\u4E0E\u9762\u677F\u201C\u53D8\u66F4\u201D\u5F39\u7A97\u540C\u6E90\uFF08state$changes_file\uFF09
+      cf <- if (!is.null(agent)) {
+        st0 <- attr(agent, ".dairh_state")
+        if (!is.null(st0)) st0$changes_file else NULL
+      } else NULL
+      entries <- if (!is.null(cf) && file.exists(cf)) {
+        tryCatch(
+          lapply(readLines(cf, warn = FALSE), jsonlite::fromJSON, simplifyVector = TRUE),
+          error = function(e) NULL
+        )
+      } else NULL
+      if (is.null(entries) || !length(entries)) {
+        cat("  \u672C\u4F1A\u8BDD\u8FD8\u6CA1\u6709\u6587\u4EF6\u53D8\u66F4\uFF08create/edit \u6210\u529F\u540E\u81EA\u52A8\u8BB0\u5F55\uFF09\u3002\n")
+      } else {
+        cat(sprintf("  \u672C\u4F1A\u8BDD\u6587\u4EF6\u53D8\u66F4 %d \u6B21\uFF1A\n", length(entries)))
+        for (en in entries) {
+          cat(sprintf("  [%s] %s %s\uFF08+%0.f/-%0.f \u884C\uFF09\n",
+            en$ts %||% "?", en$tool %||% "?", en$path %||% "?",
+            as.numeric(en$adds %||% 0), as.numeric(en$dels %||% 0)))
+          if (length(en$diff)) {
+            cat(paste0("    ", as.character(en$diff), collapse = "\n"), "\n")
+          }
+        }
+      }
+      "ok"
+    },
     "/help" = {
       cat(
         "  /help            \u663E\u793A\u672C\u5E2E\u52A9\n",
@@ -145,6 +172,7 @@
         "  /plan            \u5207\u6362\u5230\u8BA1\u5212\u6A21\u5F0F\uFF08\u53EA\u8BFB\u8C03\u7814\uFF0C\u5F53\u573A\u751F\u6548\uFF0C\u5BF9\u8BDD\u4FDD\u7559\uFF09\n",
         "  /build           \u5207\u6362\u5230\u6784\u5EFA\u6A21\u5F0F\uFF08\u5168\u5DE5\u5177\uFF0C\u5F53\u573A\u751F\u6548\uFF09\n",
         "  /tools           \u5217\u51FA\u5F53\u524D\u5DE5\u5177\u6E05\u5355\uFF08\u542B\u81EA\u5B9A\u4E49\uFF09\n",
+        "  /changes         \u672C\u4F1A\u8BDD\u6587\u4EF6\u53D8\u66F4\u8D26\u672C\uFF08\u65F6\u95F4/\u8DEF\u5F84/\u589E\u5220\u884C\u6570/diff\uFF09\n",
         "  /exit            \u9000\u51FA CLI\n",
         "  \u5176\u5B83\u6587\u5B57\u90FD\u4F5C\u4E3A\u4EFB\u52A1\u53D1\u7ED9 Agent\uFF1B\u5DE5\u5177\u8C03\u7528\u8FC7\u7A0B\u4F1A\u76F4\u63A5\u56DE\u663E\u5728\u63A7\u5236\u53F0\n",
         sep = ""

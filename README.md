@@ -85,7 +85,7 @@ daiRH::dairh_cli()
 ASCII 大字启动横幅（带动画）→ `daiRH ❯` 提示符循环：任务直接敲，模型流式输出、
 工具调用过程实时回显，每轮结束报"工具调用 N 步 / 预算"。
 `/help` 看命令，`/clear` 开新会话，`/plan` `/build` 切换计划/构建模式（当场生效），
-`/compact` 压缩上下文，`/tools` 列工具，`/exit` 退出。
+`/compact` 压缩上下文，`/tools` 列工具，`/changes` 看本会话文件变更账本，`/exit` 退出。
 运行期间控制台被占用（同 gadget 模式）；硬预算/钩子/trace 与面板完全同一套 harness。
 
 ### 关闭助手（运行模式说明）
@@ -137,6 +137,9 @@ file.path(tools::R_user_dir("daiRH", "config"), "config.json")
 | `allow_subagent` | 是否注册 `delegate_task` 子代理委派工具（默认开；深度锁 1 层） |
 | `subagent_max_steps` | 子代理单轮硬步数（默认 8） |
 | `delegate_model` | 子代理用模型（0.7）：留空 = 主模型；填轻量模型省额度（usage 日志 model 字段自动跟随） |
+| `confirm` / `confirm_timeout` / `confirm_tools` | 变更前批准门（0.10，默认 off）：on = create/edit/delete/run 四类工具执行前弹批准卡等你点头；超时自动拒绝（默认 120 秒）；受门清单可含自定义工具 |
+| `delegate_provider` / `delegate_base_url` / `delegate_api_key_env` | 子代理跨网关接入面（0.10；留空 = 跟主网关）；第二把 key 只经环境变量名 |
+| `title_provider` / `title_base_url` / `title_api_key_env` | 起标题跨网关接入面（0.10；留空 = 跟主网关）；用量 JSONL 带 `base_url` 列分账 |
 
 > 网页版白嫖路线：本地起任意 "web → OpenAI 兼容" 网关，设置里 provider 选
 > `OpenAI 兼容`、`base_url` 指过去即可，插件零改动。
@@ -158,7 +161,7 @@ Go 计划的 API key（网页登录 cookie 不是 key）。
 
 ```
 面板 UI ──► Agent 会话（dairh_new_agent）
-             ├─ ① 工具注册表：内置 12 工具 + dairh_register_tool() 注册的自定义工具
+             ├─ ① 工具注册表：内置 13 工具 + dairh_register_tool() 注册的自定义工具
              ├─ ② 工具包装器：pre/post 钩子 → 硬步数预算 → 执行 → trace 留痕
              └─ ③ tools_profile 脚本：面板启动时自动 source（跨进程注册通道）
 ```
@@ -202,13 +205,37 @@ dairh_add_hook("pre_tool", function(name, args) {
 `subagent_max_steps`）。适合"跑一遍测试汇总失败项""独立调研某个包的用法"这类跑腿活。
 委派是同步的，期间面板不流式回显子过程。`delegate_model` 可让子代理走轻量模型
 （留空 = 主模型；usage 日志的 model 字段自动跟随，省了多少对账即知）。
+0.10 起子代理还能走**另一家网关**：`delegate_base_url` + `delegate_api_key_env`
+（+可选 `delegate_provider`）——主模型吃套餐、跑腿活甩便宜端点，各花各的账。
+
+### 变更前批准门（0.10）
+
+写文件/建文件/删文件/运行代码这四类"有副作用"的工具，可以在执行前**等你点头**：
+设置里把「变更前批准门」切到"开"，Agent 每次发起这类调用时，聊天流下方会弹出
+批准卡——卡片上显示改哪个文件/规模多大（路径 + 增删行数），附言框里可以给 Agent
+留言，然后「允许一次 / 本会话总是允许 / 驳回并附言」。驳回的意见会原文送达模型
+（`FAIL: …用户附言：…`），它按你的话调整方案，而不是机械重试。
+
+- 超时自动拒绝（`confirm_timeout` 默认 120 秒，向安全侧失败）；决定全部记入 trace
+- 受门工具清单可配（`confirm_tools`，可含自定义工具）；批准门随委派继承
+- 控制台 CLI 走终端 y/n 提示；默认关闭（`confirm` = off，行为与旧版一致）
+- 治理光谱三档：**构建**（全信任）⇄ **批准**（逐次/会话级放行）⇄ **计划**（物理裁剪）
+
+### 变更账本（0.10）
+
+"AI 到底改了什么"不用翻聊天记录：create/edit/delete 成功后自动记入会话账本，
+标题栏「变更 N」徽章实时计数，点开逐条看**时间 / 工具 / 路径 / 增删行数 / diff 片段**；
+CLI 用 `/changes` 看同一本账。账本是会话级文件，随面板关闭消失（变更内容本身
+都在聊天历史与 trace 里可追溯）。
+0.10 起子代理还能走**另一家网关**：`delegate_base_url` + `delegate_api_key_env`
+（+可选 `delegate_provider`）——主模型吃套餐、跑腿活甩便宜端点，各花各的账。
 
 ### 计划/构建模式（热切换）
 
 标题栏的模式按钮（CLI 用 `/plan` `/build`）**当场切换，对话与硬预算计数都不丢**：
 
 - **构建（build，默认）**：全工具，主口径。
-- **计划（plan）**：只读调研——`create_file` / `edit_file` / `run_r_code` /
+- **计划（plan）**：只读调研——`create_file` / `edit_file` / `delete_file` / `run_r_code` /
   `show_plot` / `show_html` 在运行时**物理裁剪**（不是提示词劝告），系统提示词
   换成"调研 + 交付结构化计划（发现 / 方案 / 涉及文件 / 步骤 / 待确认）"口径；
   `delegate_task` 保留且子代理继承同一模式（天然只读），独立调研照常。
@@ -313,8 +340,8 @@ testthat::test_dir("path/to/daiRH/tests/testthat", package = "daiRH")
 ```
 
 代码结构见 `R/`：`config.R`（配置/预设）、`client.R`（provider 与模型列表）、
-`harness.R`（工具注册表/钩子/硬预算/trace，harness 核心）、`tools_agent.R`（12 个内置工具）、
-`agent.R`（系统提示/会话组装）、`mode.R`（计划/构建模式与热切换）、`context.R`（RStudio 上下文）、
+`harness.R`（工具注册表/钩子/硬预算/trace，harness 核心）、`tools_agent.R`（13 个内置工具）、
+`gate.R`（变更前批准门）、`agent.R`（系统提示/会话组装）、`mode.R`（计划/构建模式与热切换）、`context.R`（RStudio 上下文）、
 `app_shiny.R`（面板与设置）、`background.R`（后台模式与面板进程管理）、
 `cli.R`（控制台 CLI）、`addin.R`（Addin 入口，注册于 `inst/rstudio/addins.dcf`）。
 维护约定与常用命令见 [`AGENTS.md`](AGENTS.md)。

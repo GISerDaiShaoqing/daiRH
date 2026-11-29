@@ -157,6 +157,12 @@ dairh_config_default <- function() {
     mode = "build",
     allow_edit = TRUE,
     allow_run = TRUE,
+    # 0.10 \u6279\u51C6\u95E8\uFF1A\u53D8\u66F4\u7C7B\u5DE5\u5177\u6267\u884C\u524D\u7B49\u7528\u6237\u6279\u51C6\uFF08\u9762\u677F\u5185\u8054\u5361 / CLI y/n\uFF09\uFF1B
+    # \u8D85\u65F6\u81EA\u52A8\u62D2\u7EDD\uFF08\u5411\u5B89\u5168\u4FA7\u5931\u8D25\uFF09\uFF1Boff = \u5168\u4FE1\u4EFB\uFF08\u9ED8\u8BA4\uFF0C\u884C\u4E3A\u4E0D\u53D8\uFF09\u3002
+    confirm = "off",
+    confirm_timeout = 120,
+    # \u53D7\u95E8\u5DE5\u5177\u6E05\u5355\uFF08\u9017\u53F7\u5206\u9694\uFF0C\u53EF\u542B\u81EA\u5B9A\u4E49\u5DE5\u5177\uFF09\uFF1B\u8BA1\u5212\u6A21\u5F0F\u4E0B\u8FD9\u4E9B\u5DE5\u5177\u5DF2\u88AB\u7269\u7406\u88C1\u526A\uFF0C\u81EA\u7136\u4E0D\u751F\u6548\u3002
+    confirm_tools = "create_file,edit_file,delete_file,run_r_code",
     restrict_paths = TRUE,
     system_prompt_extra = "",
     # 0.8 \u9879\u76EE\u6982\u89C8\uFF1A\u65B0\u4F1A\u8BDD\u7CFB\u7EDF\u63D0\u793A\u81EA\u52A8\u5E26 git \u5FEB\u7167 / \u76EE\u5F55\u6811 / \u5DE5\u4F5C\u533A\u6458\u8981\uFF08\u53EA\u8BFB\u4FE1\u606F\uFF09\u3002
@@ -177,6 +183,15 @@ dairh_config_default <- function() {
     delegate_model = "",
     # 0.9 \u8F7B\u91CF\u6A21\u578B\u8D77\u6807\u9898\uFF1A\u7559\u7A7A = \u4E3B\u6A21\u578B\uFF08\u9ED8\u8BA4\uFF09\uFF1B\u586B\u4FBF\u5B9C\u6A21\u578B\u540D\u53EF\u7701\u8D77\u6807\u9898\u7684\u8D26\u3002
     title_model = "",
+    # 0.10 \u8DE8\u7F51\u5173\u8F7B\u91CF\u6A21\u578B\uFF1Adelegate_*/title_* \u516D\u5E73\u94FA\u5B57\u6BB5\uFF08\u7559\u7A7A = \u8DDF\u4E3B\u7F51\u5173\uFF0C\u884C\u4E3A\u4E0D\u53D8\uFF09\u3002
+    # \u8986\u76D6 provider/base_url \u5373\u89C6\u4E3A\u8DE8\u7F51\u5173\uFF1A\u4E0D\u8F6C\u53D1 temperature \u4E0E reasoning_effort
+    # \uFF08aux \u7F51\u5173\u53C2\u6570\u652F\u6301\u9762\u672A\u77E5\uFF0C\u5411\u5B89\u5168\u4FA7\u7701\u7565\uFF09\uFF1B\u5BC6\u94A5\u53EA\u8D70 *_api_key_env\uFF08\u4E0D\u5B58\u660E\u6587\u7B2C\u4E8C\u628A key\uFF09\u3002
+    delegate_provider = "",
+    delegate_base_url = "",
+    delegate_api_key_env = "",
+    title_provider = "",
+    title_base_url = "",
+    title_api_key_env = "",
     # 0.9 \u601D\u8003\u8FC7\u7A0B\u5C55\u793A\u5F00\u5173\uFF1A\u5173 = \u9762\u677F\u4E0D\u6E32\u67D3\u6298\u53E0\u601D\u8003\u5757\uFF08shinychat \u7684
     # show_thinking_after_s \u8D1F\u503C\u901A\u9053\uFF09\uFF1B\u91CD\u5F00\u9762\u677F\u751F\u6548\u3002
     show_thinking = TRUE
@@ -198,6 +213,10 @@ dairh_config_default <- function() {
   if (identical(key, "run_mode")) out <- .dairh_norm_run_mode(out)
   if (identical(key, "mode")) out <- .dairh_norm_mode(out)
   if (identical(key, "reasoning_effort")) out <- .dairh_norm_effort(out)
+  if (identical(key, "confirm")) out <- .dairh_norm_confirm(out)
+  if (identical(key, "confirm_tools")) {
+    out <- paste(.dairh_gate_tools(out), collapse = ",")
+  }
   out
 }
 

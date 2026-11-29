@@ -118,12 +118,14 @@
 }
 
 # \u8D77\u6807\u9898\u4E13\u7528\u8F7B\u91CF\u5BA2\u6237\u7AEF\uFF1A\u6362\u6A21\u578B\u3001\u5173\u601D\u8003\u5F3A\u5EA6\uFF0C\u8D70 dairh_client()\uFF08\u542B\u7528\u91CF\u6F0F\u6597\uFF09\u3002
+# 0.10 \u8DE8\u7F51\u5173\uFF1Atitle_provider/base_url/api_key_env \u975E\u7A7A = \u6807\u9898\u8BF7\u6C42\u8D70\u7B2C\u4E8C\u5957\u63A5\u5165\u9762\u3002
 .dairh_title_client <- function(cfg) {
   tm <- trimws(as.character(cfg$title_model %||% ""))
   if (!nzchar(tm) || identical(tm, cfg$model %||% "")) return(NULL)
   cfg2 <- cfg
   cfg2$model <- tm
   cfg2$reasoning_effort <- ""
+  cfg2 <- .dairh_aux_cfg(cfg2, "title")
   tryCatch(dairh_client(cfg2, system_prompt = .daiRH_TITLE_PROMPT), error = function(e) NULL)
 }
 
@@ -524,12 +526,16 @@ dairh_panel_ui <- function(cfg = NULL) {
         shinyjs::hidden(shiny::div(style = "flex:1", class = "flex-spacer")),
         # 0.7 \u6A21\u5F0F\u70ED\u5207\u6362\uFF08plan/build\uFF09\uFF1Alabel \u968F\u72B6\u6001\u53D8\uFF1B\u70B9\u51FB\u7ECF .dairh_set_mode \u539F\u5730\u6362
         # \u63D0\u793A\u8BCD\u4E0E\u5DE5\u5177\u96C6\uFF0C\u5BF9\u8BDD\u4E0E\u786C\u9884\u7B97\u8BA1\u6570\u4E0D\u4E22\u3002
+        # 0.10 \u53D8\u66F4\u5FAE\u7AE0\u4E0E\u6A21\u5F0F\u6309\u94AE\u540C\u6B3E\u5E76\u6392\uFF08provider \u5B57\u6837\u79FB\u9664\u540E\u6A2A\u5411\u591F\u653E\uFF09\u3002
         shiny::actionButton("btn_mode",
           label = if (identical(.dairh_norm_mode(cfg$mode %||% "build"), "plan")) "\u8BA1\u5212" else "\u6784\u5EFA",
           icon = shiny::icon(if (identical(.dairh_norm_mode(cfg$mode %||% "build"), "plan")) "clipboard-list" else "hammer"),
           class = "dai-mode-btn",
           title = "\u6A21\u5F0F\u70ED\u5207\u6362\uFF08\u5F53\u573A\u751F\u6548\uFF0C\u5BF9\u8BDD\u4E0D\u4E22\uFF09\uFF1A\u8BA1\u5212 = \u53EA\u8BFB\u8C03\u7814\u3001\u4EA4\u4ED8\u7ED3\u6784\u5316\u8BA1\u5212\uFF1B\u6784\u5EFA = \u5168\u5DE5\u5177"
         ),
+        shiny::actionButton("btn_changes", "\u53D8\u66F4",
+          icon = shiny::icon("file-pen"), class = "dai-mode-btn",
+          title = "\u672C\u4F1A\u8BDD\u6587\u4EF6\u53D8\u66F4\u8D26\u672C\uFF08create/edit/delete \u7684\u65F6\u95F4/\u8DEF\u5F84/\u589E\u5220\u884C\u6570/diff\uFF09"),
         shiny::actionLink("btn_clear", "", shiny::icon("eraser"),
           title = "\u6E05\u7A7A\u5BF9\u8BDD\uFF08\u65B0\u4F1A\u8BDD\uFF1A\u6E05\u804A\u8BB0\u4E0E\u786C\u9884\u7B97\u91CD\u7F6E\uFF0C\u4E0D\u91CD\u542F\u5B50\u8FDB\u7A0B\uFF09"),
         shiny::actionLink("btn_settings", "", shiny::icon("gear"), title = "\u8BBE\u7F6E")
@@ -550,6 +556,22 @@ dairh_panel_ui <- function(cfg = NULL) {
           show_history = hist
         )
       ),
+      # 0.10 \u6279\u51C6\u95E8\u5BB9\u5668\uFF1A\u9759\u6001 div + \u81EA\u5B9A\u4E49\u6D88\u606F\u5904\u7406\u5668\uFF08\u76F4\u8FDE\u6A21\u5F0F\u7531\u5DE5\u5177
+      # \u5FAA\u73AF\u7684\u7B49\u5F85\u6BB5\u81EA\u5DF1\u6CE8\u5361/\u64A4\u5361\u2014\u2014observer \u679C\u6784\u5728\u540C\u6B65\u5DE5\u5177\u5FAA\u73AF\u91CC\u4F1A\u88AB
+      # \u4E8B\u4EF6\u5FAA\u73AF\u9965\u6B7B\uFF0C\u89C1 gate.R \u5934\u6CE8\uFF09\u3002\u4F4D\u4E8E\u804A\u5929\u6D41\u4E0E\u72B6\u6001\u680F\u4E4B\u95F4\u3002
+      shiny::tags$div(id = "gate_bar"),
+      shiny::tags$script(shiny::HTML(
+        "Shiny.addCustomMessageHandler('dairh-gate-append', function(msg) {",
+        "  const bar = document.getElementById('gate_bar');",
+        "  if (bar) bar.insertAdjacentHTML('beforeend', msg.html);",
+        "});",
+        "Shiny.addCustomMessageHandler('dairh-gate-clear', function(msg) {",
+        "  const bar = document.getElementById('gate_bar');",
+        "  if (!bar) return;",
+        "  const card = bar.querySelector('[data-gate-id=\"' + msg.id + '\"]');",
+        "  if (card) card.remove();",
+        "});"
+      )),
       # 0.6 \u5E95\u90E8\u72B6\u6001\u680F\uFF1Atoken \u8BA1\u91CF + \u538B\u7F29\u6309\u94AE\uFF08provider\u00B7\u6A21\u578B\u00B7\u5DE5\u5177\u6570\u7559\u5728\u6807\u9898\u680F\uFF1B
       # \u4E24\u8005\u90FD\u585E\u4E00\u4FA7\u90FD\u6324\u2014\u2014\u5934\u90E8\u653E\u8EAB\u4EFD\u3001\u5E95\u90E8\u653E\u8BA1\u91CF\uFF0C0.6 \u5B9E\u6D4B\u5B9A\u7A3F\uFF09\u3002
       shiny::div(
@@ -575,6 +597,12 @@ dairh_panel_ui <- function(cfg = NULL) {
 # \u5426\u5219\u7528\u6237\u53EA\u770B\u5230\u7A7A\u58F3\u9762\u677F\u627E\u4E0D\u5230\u4EFB\u4F55\u7EBF\u7D22\uFF08Provider \u5199\u574F\u65F6\u66FE\u5C31\u662F\u8FD9\u6837\uFF09\u3002
 .dairh_panel_server_impl <- function(cfg) {
   function(input, output, session) {
+    # 0.10 \u6279\u51C6\u95E8\u4E0E shinychat ExtendedTask \u7684\u5171\u540C\u524D\u63D0\uFF1A\u9762\u677F\u5FC5\u987B\u8BBE mirai daemons\u3002
+    # \u5B9E\u6D4B\uFF08daiRH-outputs/tmp-e2e\uFF09\uFF1A\u4E0D\u8BBE\u65F6 ExtendedTask \u540C\u6B65\u56DE\u9000\uFF08invoke \u963B\u585E\u4E3B\u7EBF\u7A0B 2s \u5B9E\u6D4B\uFF09\uFF0C
+    # \u5DE5\u5177\u5FAA\u73AF\u5360\u6B7B\u4E8B\u4EF6\u5FAA\u73AF\u2014\u2014\u6279\u51C6\u95E8\u7684\u6587\u4EF6\u8F6E\u8BE2\u4F1A\u628A\u81EA\u5DF1\u9501\u6B7B\uFF08\u626B\u63CF observer \u9965\u6B7B\uFF0C
+    # \u65E0\u4EBA\u5199\u51B3\u5B9A\uFF0C\u5FC5\u7136\u8D85\u65F6\uFF09\uFF0C\u804A\u5929\u6D41\u5F0F\u4E5F\u4E0D\u8DDF\u624B\u3002\u8BBE daemons \u540E\u5DE5\u5177\u5FAA\u73AF\u771F\u8FDB
+    # worker \u8FDB\u7A0B\uFF0C\u4E3B\u7EBF\u7A0B\u4E8B\u4EF6\u5FAA\u73AF\u4FDD\u6301\u6D3B\u3002\u5931\u8D25\u4E0D\u963B\u65AD\u9762\u677F\uFF08\u964D\u7EA7\u56DE\u65E7\u884C\u4E3A\uFF09\u3002
+    tryCatch(mirai::daemons(2), error = function(e) NULL)
     init_err <- NULL
     client <- tryCatch(
       dairh_new_agent(cfg),
@@ -602,7 +630,7 @@ dairh_panel_ui <- function(cfg = NULL) {
         m <- rv_mode()
         n_eff <- if (identical(m, "plan") && !is.na(n_tools_plan)) n_tools_plan else n_tools
         tools_txt <- if (is.na(n_eff)) "" else sprintf(" \u00B7 %d \u5DE5\u5177", n_eff)
-        sprintf("<span class='dai-sub'>%s \u00B7 %s%s</span>", cfg$provider, cfg$model, tools_txt)
+        sprintf("<span class='dai-sub'>%s%s</span>", cfg$model, tools_txt)
       }
     })
 
@@ -617,6 +645,111 @@ dairh_panel_ui <- function(cfg = NULL) {
     # 0.9 \u538B\u7F29\u89E6\u53D1\u63D0\u793A\uFF1A\u9608\u503C\u63D0\u793A\u53EA\u63A8\u4E00\u6B21\uFF0C\u538B\u7F29/\u6E05\u7A7A\u540E\u964D\u56DE\u9608\u503C\u4EE5\u4E0B\u81EA\u52A8\u91CD\u65B0\u6B66\u88C5\u3002
     hint_env <- new.env(parent = emptyenv())
     hint_env$fired <- FALSE
+
+    # 0.10 \u6279\u51C6\u95E8\uFF08\u76F4\u8FDE\u6A21\u5F0F\uFF09\uFF1A\u5DE5\u5177\u5FAA\u73AF\u5B9E\u6D4B\u540C\u6B65\u8DD1\u5728 Shiny \u4E3B\u7EBF\u7A0B
+    # \uFF08shiny 1.14.0 ExtendedTask \u5728 daemons \u5DF2\u8BBE\u65F6\u4ECD\u540C\u6B65\uFF1BinvalidateLater \u4E0D\u5728\u5168\u5C40
+    # later \u961F\u5217\u4E0A\uFF0Cobserver \u679C\u6784\u5728\u540C\u6B65\u5FAA\u73AF\u91CC\u5168\u9965\u6B7B\uFF09\u3002\u56E0\u6B64\u5361\u7247\u6CE8\u5165/\u64A4\u5361/\u70B9\u51FB
+    # \u5168\u90E8\u7531 gate.R \u7684\u7B49\u5F85\u6BB5\u76F4\u8FDE\u5904\u7406\uFF1B\u8FD9\u91CC\u53EA\u521B\u76EE\u5F55\u3001\u6301\u653E\u884C\u540D\u5355\u3001\u628A
+    # session+\u540D\u5355\u6CE8\u518C\u5230 harness env\uFF08\u4E0D\u8FDB state\u2014\u2014session \u4E0D\u53EF\u5E8F\u5217\u5316\u8FDB worker\uFF09\u3002
+    gate_dir <- NULL
+    gate_env <- new.env(parent = emptyenv())
+    gate_env$allow <- character(0)
+    relay_server <- NULL
+    changes_file <- NULL
+    if (!is.null(client)) {
+      st_gate <- attr(client, ".dairh_state")
+      gate_dir <- file.path(tempdir(), paste0("dairh-gate-", session$token))
+      ok_dir <- dir.create(gate_dir, recursive = TRUE, showWarnings = FALSE)
+      if (identical(Sys.getenv("DAIRH_GATE_DEBUG"), "1")) {
+        cat("GATE-DIR:", gate_dir, " created:", isTRUE(ok_dir),
+          " panel-pid:", Sys.getpid(), "\n", file = stderr())
+      }
+      st_gate$gate <- .dairh_gate_panel_cfg(cfg, gate_dir)
+      st_gate$changes_file <- file.path(tempdir(),
+        paste0("dairh-changes-", session$token, ".jsonl"))
+      changes_file <- st_gate$changes_file
+      if (!is.null(st_gate$gate)) {
+        .dairh_harness_env$panel_gate_ui <- list(session = session, allow_env = gate_env)
+        # 0.10 \u53D8\u66F4\u8D26\u672C\uFF1A\u4F1A\u8BDD\u7EA7 changes JSONL\uFF08\u5DE5\u5177\u5728 worker \u5199\uFF0C\u4E3B\u7EBF\u7A0B\u8BFB\uFF09
+        st_gate$changes_file <- file.path(tempdir(),
+          paste0("dairh-changes-", session$token, ".jsonl"))
+        # \u51B3\u7B56\u4E2D\u7EE7\uFF08\u72EC\u7ACB\u5B50\u8FDB\u7A0B\uFF0C\u89C1 gate.R\uFF09\uFF1A\u5361\u7247 onclick fetch \u5B83\uFF0C
+        # \u5B83\u76F4\u63A5\u5199\u51B3\u5B9A\u6587\u4EF6\u2014\u2014\u4E0D\u7ECF shiny \u8F93\u5165\u961F\u5217\uFF08\u540C\u6B65\u5FAA\u73AF\u671F\u95F4
+        # \u8BE5\u961F\u5217\u88AB busyCount \u51BB\u7ED3\uFF09\uFF0C\u4E5F\u4E0D\u4F9D\u8D56\u9762\u677F\u8FDB\u7A0B\u7684\u4E8B\u4EF6\u5FAA\u73AF\u3002
+        relay <- .dairh_gate_relay_start(gate_dir, mins = 30)
+        relay_server <- relay$process
+        if (nzchar(relay$url)) {
+          .dairh_harness_env$panel_gate_ui$relay_url <- relay$url
+          .dairh_harness_env$panel_gate_ui$relay_process <- relay$process
+        }
+      }
+    }
+
+    shiny::onStop(function() {
+      if (!is.null(gate_dir)) {
+        unlink(gate_dir, recursive = TRUE, force = TRUE)
+      }
+      if (!is.null(changes_file)) {
+        unlink(changes_file, force = TRUE)
+      }
+      .dairh_gate_relay_stop(list(process = relay_server))
+      .dairh_harness_env$panel_gate_ui <- NULL
+      tryCatch(mirai::daemons(0), error = function(e) NULL) # \u56DE\u6536 daemon \u5B50\u8FDB\u7A0B
+      invisible(NULL)
+    })
+
+    # 0.10 \u53D8\u66F4\u8D26\u672C\uFF1A\u5FBD\u7AE0\u8BA1\u6570\uFF082s \u8F6E\u8BE2 changes JSONL\uFF09+ \u70B9\u5F00\u5F39\u7A97\u770B\u6BCF\u6B21\u53D8\u66F4
+    rv_changes <- shiny::reactiveVal(0L)
+    shiny::observe({
+      shiny::invalidateLater(2000, session)
+      cf <- changes_file
+      if (is.null(cf) || !file.exists(cf)) return()
+      n <- tryCatch(length(readLines(cf, warn = FALSE)), error = function(e) 0L)
+      if (n != rv_changes()) {
+        rv_changes(n)
+        shiny::updateActionButton(session, "btn_changes",
+          label = sprintf("\u53D8\u66F4 %d", n))
+      }
+    })
+    shiny::observeEvent(input$btn_changes, {
+      entries <- if (!is.null(changes_file) && file.exists(changes_file)) {
+        tryCatch(
+          lapply(readLines(changes_file, warn = FALSE),
+            jsonlite::fromJSON, simplifyVector = TRUE),
+          error = function(e) NULL
+        )
+      } else NULL
+      if (is.null(entries) || !length(entries)) {
+        shiny::showModal(shiny::modalDialog(
+          title = "\u672C\u4F1A\u8BDD\u6587\u4EF6\u53D8\u66F4", size = "l", easyClose = TRUE,
+          "\u672C\u4F1A\u8BDD\u8FD8\u6CA1\u6709\u6587\u4EF6\u53D8\u66F4\uFF08create/edit \u6210\u529F\u540E\u81EA\u52A8\u8BB0\u5F55\uFF09\u3002"
+        ))
+        return()
+      }
+      rows <- lapply(entries, function(en) {
+        en$diff <- as.character(en$diff %||% character(0))
+        shiny::tags$div(style = "border-bottom:1px solid #eee;padding:8px 2px;",
+          shiny::HTML(sprintf(
+            "<b>%s</b> <code>%s</code>\uFF08%s\uFF09 +%0.f/-%0.f \u884C <span class='text-muted'>%s</span>",
+            htmltools::htmlEscape(as.character(en$tool %||% "?")),
+            htmltools::htmlEscape(as.character(en$path %||% "?")),
+            as.character(en$action %||% "?"),
+            as.numeric(en$adds %||% 0),
+            as.numeric(en$dels %||% 0),
+            as.character(en$ts %||% "")
+          )),
+          if (length(en$diff)) shiny::tags$pre(
+            style = paste0("background:#f6f7f9;padding:6px;font-size:12px;",
+              "max-height:220px;overflow:auto;margin:4px 0 0 0;white-space:pre-wrap;"),
+            paste(en$diff, collapse = "\n")) else NULL
+        )
+      })
+      shiny::showModal(shiny::modalDialog(
+        title = sprintf("\u672C\u4F1A\u8BDD\u6587\u4EF6\u53D8\u66F4\uFF08%d \u6B21\uFF09", length(entries)),
+        size = "l", easyClose = TRUE,
+        shiny::tags$div(style = "max-height:60vh;overflow:auto;", rows)
+      ))
+    })
 
     # 0.6 \u6807\u9898\u680F\u8BA1\u91CF\uFF1A\u7D2F\u8BA1 token\uFF08\u8F93\u5165/\u8F93\u51FA\uFF09+ \u4E0A\u4E0B\u6587\u5BB9\u91CF\u3002\u5FC5\u987B\u663E\u5F0F\u6D88\u8D39
     # chat_mod$last_turn \u54CD\u5E94\u5F0F\u5EFA\u7ACB\u8BA2\u9605\u2014\u2014renderText \u91CC\u5168\u662F\u666E\u901A\u53D8\u91CF\u7684\u8BDD\u53EA\u5728
@@ -1162,6 +1295,23 @@ dairh_app <- function(cfg = dairh_config_get()) {
       shiny::checkboxInput("dai_restrict",
         "\u6587\u4EF6\u64CD\u4F5C\u9650\u5236\u5728\u9879\u76EE/\u5DE5\u4F5C\u76EE\u5F55\u5185",
         value = isTRUE(cfg$restrict_paths)
+      ),
+      shiny::selectInput("dai_confirm",
+        "\u53D8\u66F4\u524D\u6279\u51C6\u95E8\uFF08\u5199\u6587\u4EF6/\u8FD0\u884C\u4EE3\u7801\u524D\u5F39\u5361\u7B49\u4F60\u6279\u51C6\uFF09",
+        choices = c("\u5173\uFF08\u5168\u4FE1\u4EFB\uFF0C\u9ED8\u8BA4\uFF09" = "off",
+          "\u5F00\uFF08\u9010\u6B21\u6279\u51C6\uFF0C\u53EF\u4F1A\u8BDD\u7EA7\u653E\u884C\uFF09" = "on"),
+        selected = if (identical(.dairh_norm_confirm(cfg$confirm), "on")) "on" else "off"
+      ),
+      shiny::conditionalPanel(
+        "input.dai_confirm === 'on'",
+        shiny::numericInput("dai_confirm_timeout",
+          "\u6279\u51C6\u7B49\u5F85\u8D85\u65F6\uFF08\u79D2\uFF0C\u8D85\u65F6\u81EA\u52A8\u62D2\u7EDD\uFF09",
+          value = .dairh_gate_timeout(cfg), min = 5, max = 3600, step = 5
+        ),
+        shiny::textInput("dai_confirm_tools",
+          "\u53D7\u95E8\u5DE5\u5177\uFF08\u9017\u53F7\u5206\u9694\uFF0C\u53EF\u542B\u81EA\u5B9A\u4E49\u5DE5\u5177\uFF09",
+          value = paste(.dairh_gate_tools(cfg$confirm_tools), collapse = ",")
+        )
       )
     ),
     .dai_section(
@@ -1233,6 +1383,31 @@ dairh_app <- function(cfg = dairh_config_get()) {
       shiny::textInput("dai_title_model",
         "\u8F7B\u91CF\u6A21\u578B\u8D77\u6807\u9898\uFF08title_model\uFF1B\u7559\u7A7A = \u4E3B\u6A21\u578B\uFF0C\u91CD\u5F00\u9762\u677F\u751F\u6548\uFF09",
         value = cfg$title_model %||% ""
+      ),
+      # 0.10 \u8DE8\u7F51\u5173\uFF1A\u516D\u5E73\u94FA\u5B57\u6BB5\uFF08\u7559\u7A7A = \u8DDF\u4E3B\u7F51\u5173\uFF09\uFF1B\u5BC6\u94A5\u53EA\u6536\u73AF\u5883\u53D8\u91CF\u540D\uFF0C\u4E0D\u6536\u660E\u6587\u3002
+      shiny::textInput("dai_delegate_provider",
+        "\u5B50\u4EE3\u7406\u63A5\u5165\u534F\u8BAE\uFF08delegate_provider\uFF1B\u7559\u7A7A = \u8DDF\u4E3B\u7F51\u5173\uFF1Bollama / openai_compatible / openai / anthropic\uFF09",
+        value = cfg$delegate_provider %||% ""
+      ),
+      shiny::textInput("dai_delegate_base_url",
+        "\u5B50\u4EE3\u7406\u7F51\u5173\u5730\u5740\uFF08delegate_base_url\uFF1B\u7559\u7A7A = \u8DDF\u4E3B\u7F51\u5173\uFF09",
+        value = cfg$delegate_base_url %||% ""
+      ),
+      shiny::textInput("dai_delegate_key_env",
+        "\u5B50\u4EE3\u7406 API Key \u73AF\u5883\u53D8\u91CF\u540D\uFF08delegate_api_key_env\uFF1B\u53EA\u6536\u53D8\u91CF\u540D\uFF0C\u4E0D\u6536\u660E\u6587\uFF09",
+        value = cfg$delegate_api_key_env %||% ""
+      ),
+      shiny::textInput("dai_title_provider",
+        "\u8D77\u6807\u9898\u63A5\u5165\u534F\u8BAE\uFF08title_provider\uFF1B\u7559\u7A7A = \u8DDF\u4E3B\u7F51\u5173\uFF09",
+        value = cfg$title_provider %||% ""
+      ),
+      shiny::textInput("dai_title_base_url",
+        "\u8D77\u6807\u9898\u7F51\u5173\u5730\u5740\uFF08title_base_url\uFF1B\u7559\u7A7A = \u8DDF\u4E3B\u7F51\u5173\uFF09",
+        value = cfg$title_base_url %||% ""
+      ),
+      shiny::textInput("dai_title_key_env",
+        "\u8D77\u6807\u9898 API Key \u73AF\u5883\u53D8\u91CF\u540D\uFF08title_api_key_env\uFF1B\u53EA\u6536\u53D8\u91CF\u540D\uFF0C\u4E0D\u6536\u660E\u6587\uFF09",
+        value = cfg$title_api_key_env %||% ""
       )
     )
   )
@@ -1355,6 +1530,12 @@ dairh_settings_observers <- function(input, output, session, cfg, standalone = F
       mode = .dairh_norm_mode(input$dai_mode %||% "build"),
       allow_edit = isTRUE(input$dai_allow_edit),
       allow_run = isTRUE(input$dai_allow_run),
+      confirm = .dairh_norm_confirm(input$dai_confirm %||% "off"),
+      confirm_timeout = {
+        t <- suppressWarnings(as.numeric(input$dai_confirm_timeout %||% 120))
+        if (length(t) != 1L || is.na(t) || t < 0) 120 else t
+      },
+      confirm_tools = paste(.dairh_gate_tools(input$dai_confirm_tools %||% ""), collapse = ","),
       restrict_paths = isTRUE(input$dai_restrict),
       system_prompt_extra = input$dai_extra %||% "",
       project_brief = isTRUE(input$dai_project_brief),
@@ -1441,6 +1622,12 @@ dairh_settings_observers <- function(input, output, session, cfg, standalone = F
       },
       delegate_model = trimws(input$dai_delegate_model %||% ""),
       title_model = trimws(input$dai_title_model %||% ""),
+      delegate_provider = trimws(input$dai_delegate_provider %||% ""),
+      delegate_base_url = trimws(input$dai_delegate_base_url %||% ""),
+      delegate_api_key_env = trimws(input$dai_delegate_key_env %||% ""),
+      title_provider = trimws(input$dai_title_provider %||% ""),
+      title_base_url = trimws(input$dai_title_base_url %||% ""),
+      title_api_key_env = trimws(input$dai_title_key_env %||% ""),
       show_thinking = isTRUE(input$dai_show_thinking)
     )
     if (standalone) {

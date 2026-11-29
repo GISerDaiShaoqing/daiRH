@@ -1,7 +1,7 @@
 Package: daiRH
 Type: Package
 Title: daiRH: An Agent Chat Panel Harness for RStudio (OpenAI-Compatible)
-Version: 0.9.0
+Version: 0.10.0
 Authors@R: person("Shaoqing", "Dai",
     email = "shaoqing.dai@outlook.com", role = c("aut", "cre"),
     comment = c(ORCID = "0000-0003-0858-4728",
@@ -29,6 +29,7 @@ Imports:
     httpuv,
     jsonlite,
     later,
+    mirai (>= 2.0.0),
     ps,
     rstudioapi,
     shinychat (>= 0.5.0),

@@ -10,7 +10,7 @@
 # \u5185\u7F6E\u5DE5\u5177\u540D\u5355\uFF08\u4E0E tools_agent.R \u7684\u6784\u5EFA\u4FDD\u6301\u540C\u6B65\uFF09
 .dairh_builtin_tools <- function() {
   c(
-    "read_file", "list_files", "create_file", "edit_file",
+    "read_file", "list_files", "create_file", "edit_file", "delete_file",
     "run_r_code", "get_r_help", "workspace_summary", "get_editor_context",
     "show_plot", "show_html", "read_skill", "delegate_task"
   )
@@ -36,6 +36,14 @@
   st$tag <- "main"          # \u4EE3\u7406\u5C42\u7EA7\uFF08main/sub\uFF0C\u5B50\u4EE3\u7406\u59D4\u6D3E\u65F6\u7F6E sub\uFF09
   st$trace <- isTRUE(cfg$trace)
   st$trace_file <- NULL
+  # 0.10 \u6279\u51C6\u95E8\uFF1A\u9ED8\u8BA4 cli \u6A21\uFF08\u63A7\u5236\u53F0\u76F4\u7528\uFF09\uFF1B\u9762\u677F\u542F\u52A8\u540E\u6574\u4F53\u8986\u76D6\u4E3A panel \u6A21\uFF1B
+  # confirm \u5173 = NULL\uFF08\u884C\u4E3A\u4E0E\u5386\u53F2\u7248\u672C\u4E00\u81F4\uFF09\u3002\u5B50\u4EE3\u7406\u59D4\u6D3E\u65F6\u7EE7\u627F\u7236\u7EA7 gate\u3002
+  st$gate <- .dairh_gate_from_cfg(cfg)
+  # 0.10 \u53D8\u66F4\u8D26\u672C\uFF1Acreate/edit \u6210\u529F\u540E\u8FFD\u52A0\u7ED3\u6784\u5316\u8BB0\u5F55\u7684 JSONL\uFF08tempdir\uFF0C
+  # \u968F\u4F1A\u8BDD\u6D88\u5931\uFF09\uFF1B\u9762\u677F\u201C\u53D8\u66F4\u201D\u5F39\u7A97\u4E0E CLI /changes \u540C\u8BFB\u4E00\u6587\u4EF6\uFF1B
+  # \u5B50\u4EE3\u7406\u59D4\u6D3E\u65F6\u7EE7\u627F\u7236\u7EA7\u540C\u4E00\u6587\u4EF6\uFF08\u5168\u4F1A\u8BDD\u4E00\u672C\u8D26\uFF09\u3002
+  st$changes_file <- file.path(tempdir(), sprintf(
+    "dairh-changes-%s-%d.jsonl", format(Sys.time(), "%Y%m%d%H%M%S"), Sys.getpid()))
   st
 }
 
@@ -448,6 +456,8 @@ dairh_rewrite_args <- function(args) {
   state$n_calls <- state$n_calls + 1L
 
   veto <- NA_character_
+  gate_dec <- NULL # \u6279\u51C6\u95E8\u51B3\u5B9A\uFF08\u4EC5\u5B9E\u9645\u95EE\u8FC7\u624D\u8BB0 trace\uFF09
+  gate_note <- NULL # \u6279\u51C6\u5361\u8F93\u5165\u6846\u7684\u9644\u8A00\uFF08\u53EF\u9009\uFF0C0.10\uFF09
   if (over) {
     veto <- "budget"
     result <- paste0(
@@ -488,6 +498,17 @@ dairh_rewrite_args <- function(args) {
       }
     }
     if (is.null(result)) {
+      # 0.10 \u6279\u51C6\u95E8\uFF1A\u9884\u94A9\u5B50\uFF08\u53EF\u62E6\u622A/\u6539\u5199\u53C2\u6570\uFF09\u4E4B\u540E\u3001\u6267\u884C\u4E4B\u524D\u6302\u95F8\u2014\u2014
+      # \u6279\u51C6\u5361\u5C55\u793A\u7684\u662F\u6539\u5199\u540E\u7684\u6700\u7EC8\u53C2\u6570\uFF1B\u62D2\u7EDD/\u8D85\u65F6\u8D70 FAIL \u8BED\u4E49\u3002
+      gate_dec <- .dairh_gate_ask(name, args, state)
+      gate_note <- attr(gate_dec, "note") # \u5361\u7247\u8F93\u5165\u6846\u7684\u9644\u8A00\uFF08\u53EF\u9009\uFF09
+      gate_dec <- as.character(gate_dec) # \u5265\u7CA0 attr \uFF08identical \u8FDE\u5C5E\u6027\u4E00\u8D77\u6BD4\uFF0C\u4E0D\u5265\u4F1A\u8BEF\u5224 deny\uFF09
+      if (!identical(gate_dec, "allow") && !identical(gate_dec, "none")) {
+        veto <- paste0("gate:", gate_dec)
+        result <- .dairh_gate_result(name, gate_dec, note = gate_note)
+      }
+    }
+    if (is.null(result)) {
       res <- tryCatch(
         do.call(fn, args),
         error = function(e) paste0("FAIL: ", conditionMessage(e))
@@ -517,6 +538,11 @@ dairh_rewrite_args <- function(args) {
         }
         result <- res_text
       }
+      # 0.10 \u9644\u8A00\uFF08\u6279\u51C6\u5361\u8F93\u5165\u6846\uFF09\uFF1Aallow + \u9644\u8A00 \u2192 \u7ED3\u679C\u524D\u7F00
+      # \uFF08\u6587\u672C\u7ED3\u679C\uFF1BContent \u7ED3\u679C\u9644\u8A00\u4EC5\u8FDB trace\uFF09
+      if (!is.null(gate_note) && nzchar(gate_note) && is.character(result)) {
+        result <- paste0("\uFF08\u7528\u6237\u9644\u8A00\uFF09", gate_note, "\n\n", result)
+      }
     }
   }
 
@@ -535,6 +561,8 @@ dairh_rewrite_args <- function(args) {
     duration_s = round(dur, 3),
     ok = ok,
     veto = veto,
+    gate = if (is.null(gate_dec) || identical(gate_dec, "none")) NULL else gate_dec,
+    note = if (is.null(gate_note)) NULL else .dai_clip(gate_note, 200),
     result = .dai_clip(trace_result, 400)
   ))
   result
