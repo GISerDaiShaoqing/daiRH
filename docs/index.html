@@ -127,7 +127,7 @@
 <strong>Tools → Addins → DaiRH Settings</strong>：配置 provider / 模型 / Key</li>
 <li>
 <strong>（强烈建议绑快捷键）Tools → Addins → daiRH Send Selection</strong>：选中代码后 一键直发面板讲解（Tools → Modify Keyboard Shortcuts 搜 daiRH 绑定）。 面板里的”讲解选中代码”按钮走快照式上下文，快照只在控制台<strong>运行真实代码</strong> 时刷新（空回车不保证触发）</li>
-<li>面板标题栏从左到右：<strong>模式按钮</strong>（构建 ⇄ 计划，当场热切换，见下文）、 <strong>🧹 清空对话</strong>（= 开新会话：重置 Agent 会话与 单轮硬预算，不重启面板子进程；后台模式下当前会话先存入历史抽屉、可随时 找回）和 <strong>⚙ 设置</strong>（provider·模型·工具数就显示在标题栏）； <strong>输入框下方的状态栏</strong>显示<strong>工作时长</strong>（干活时每秒活跳「工作中」，结束冻结 为「本轮用时」）、本会话累计 token（输入/输出）、上下文容量（最近一次 请求的<strong>完整 prompt</strong>，含缓存命中部分——压缩时机就看它；占用过阈值 （<code>compact_hint</code>，默认 70%）读数变警示色并提示压缩）与最近一次 请求的 <strong>tok/s</strong>；右侧是 <strong>思考强度</strong> 循环按钮（关/低/中/高，透传给网关的 <code>reasoning_effort</code>）与 <strong>压缩上下文</strong> 按钮（长会话一键压缩，见下文）； 聊天区左上角 <strong>🕘 历史抽屉</strong>（后台模式）：多会话列表/搜索/切换， 重开面板自动续接最近一次会话；四个快捷按钮：
+<li>面板标题栏从左到右：<strong>模式按钮</strong>（构建 ⇄ 计划，当场热切换，见下文）、 <strong>📝 变更 N</strong>（0.10：本会话文件变更账本徽章，N 随每次 create/edit/delete 实时增长，点开逐条看时间/路径/增删行数/diff，见下文）、 <strong>🧹 清空对话</strong>（= 开新会话：重置 Agent 会话与 单轮硬预算，不重启面板子进程；后台模式下当前会话先存入历史抽屉、可随时 找回）和 <strong>⚙ 设置</strong>（模型·工具数就显示在标题栏）； <strong>输入框下方的状态栏</strong>显示<strong>工作时长</strong>（干活时每秒活跳「工作中」，结束冻结 为「本轮用时」）、本会话累计 token（输入/输出）、上下文容量（最近一次 请求的<strong>完整 prompt</strong>，含缓存命中部分——压缩时机就看它；占用过阈值 （<code>compact_hint</code>，默认 70%）读数变警示色并提示压缩）与最近一次 请求的 <strong>tok/s</strong>；右侧是 <strong>思考强度</strong> 循环按钮（关/低/中/高，透传给网关的 <code>reasoning_effort</code>）与 <strong>压缩上下文</strong> 按钮（长会话一键压缩，见下文）； 聊天区左上角 <strong>🕘 历史抽屉</strong>（后台模式）：多会话列表/搜索/切换， 重开面板自动续接最近一次会话；四个快捷按钮：
 <ul>
 <li>
 <strong>解释当前文件</strong> / <strong>讲解选中代码</strong> / <strong>审查当前文件</strong> / <strong>R 文档问答</strong>

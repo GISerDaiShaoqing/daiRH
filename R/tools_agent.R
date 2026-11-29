@@ -11,23 +11,27 @@
   if (!is.character(path) || length(path) != 1L || !nzchar(path) || is.na(path)) {
     stop("path \u5FC5\u987B\u662F\u975E\u7A7A\u5B57\u7B26\u4E32", call. = FALSE)
   }
+  # base \u5148\u5F52\u4E00\u5316\uFF08\u4E00\u6B21\uFF09\uFF0C\u76F8\u5BF9\u8DEF\u5F84\u4ECE\u5F52\u4E00\u5316\u540E\u7684 base \u62FC\u63A5\u2014\u2014
+  # base \u4E0E\u5019\u9009\u8DEF\u5F84\u5FC5\u987B\u8D70\u540C\u4E00\u6761\u89E3\u6790\u8DEF\u5F84\uFF0C\u5426\u5219 macOS \u7684 /var
+  # \u7B26\u53F7\u94FE\u63A5\u5728\u4E24\u6B21 normalizePath \u95F4\u53EF\u80FD\u89E3\u6790\u4E0D\u4E00\u81F4\uFF0C\u524D\u7F00\u6BD4\u5BF9\u8BEF\u5224\u8D8A\u754C
+  # \uFF08CI macOS \u5B9E\u6D4B\uFF0C0.10\uFF09\u3002
+  base_n <- normalizePath(base, winslash = "/", mustWork = FALSE)
+  base_n <- sub("/*$", "", base_n)
   if (!grepl("^([A-Za-z]:[/\\\\]|[\\\\/]|~)", path)) {
-    path <- file.path(base, path)
+    path <- file.path(base_n, path)
   }
   norm <- normalizePath(path, winslash = "/", mustWork = FALSE)
   if (!file.exists(norm)) {
-    # \u4e0d\u5b58\u5728\u7684\u8def\u5f84\u5728 Windows/mac \u4e0a\u4e0d\u4f1a\u5c55\u5f00 8.3 \u77ed\u540d\uff08RUNNER~1\uff09
-    # \u4e0e\u7b26\u53f7\u94fe\u63a5\uff08/var \u2192 /private/var\uff09\uff0c\u800c\u5df2\u5b58\u5728\u7684 base \u4f1a\u2014\u2014
-    # \u524d\u7f00\u6bd4\u5bf9\u5fc5\u9519\u3002\u5148\u5f52\u4e00\u5316\u5df2\u5b58\u5728\u7684\u7236\u76ee\u5f55\u518d\u62fc\u53f6\u540d\u3002
+    # \u4E0D\u5B58\u5728\u7684\u8DEF\u5F84\u5728 Windows/mac \u4E0A\u4E0D\u4F1A\u5C55\u5F00 8.3 \u77ED\u540D\uFF08RUNNER~1\uFF09
+    # \u4E0E\u7B26\u53F7\u94FE\u63A5\uFF08/var \u2192 /private/var\uFF09\uFF0C\u800C\u5DF2\u5B58\u5728\u7684 base \u4F1A\u2014\u2014
+    # \u524D\u7F00\u6BD4\u5BF9\u5FC5\u9519\u3002\u5148\u5F52\u4E00\u5316\u5DF2\u5B58\u5728\u7684\u7236\u76EE\u5F55\u518D\u62FC\u53F6\u540D\u3002
     parent <- normalizePath(dirname(norm), winslash = "/", mustWork = FALSE)
     if (nzchar(parent)) {
       norm <- paste0(sub("/*$", "", parent), "/", basename(norm))
     }
   }
   if (restrict) {
-    base_n <- normalizePath(base, winslash = "/", mustWork = FALSE)
-    base_pre <- sub("/*$", "", base_n)
-    if (!identical(norm, base_n) && !startsWith(norm, paste0(base_pre, "/"))) {
+    if (!identical(norm, base_n) && !startsWith(norm, paste0(base_n, "/"))) {
       stop(
         sprintf("\u51FA\u4E8E\u5B89\u5168\u8003\u8651\uFF0C\u6587\u4EF6\u64CD\u4F5C\u53EA\u5141\u8BB8\u5728 %s \u5185\u8FDB\u884C\uFF08\u53EF\u5728\u8BBE\u7F6E\u91CC\u5173\u95ED restrict_paths\uFF09\u3002", base_n),
         call. = FALSE

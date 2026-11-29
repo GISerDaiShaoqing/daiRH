@@ -17,16 +17,16 @@ test_that("create_file records create and overwrite entries with preview", {
   tmp <- file.path(tempdir(), paste0("daiRH-chg-run-", Sys.getpid()))
   dir.create(tmp, recursive = TRUE)
   on.exit(unlink(tmp, recursive = TRUE, force = TRUE), add = TRUE)
-  cf <- file.path(tmp, "changes.jsonl")
+  cf <- normalizePath(file.path(tmp, "changes.jsonl"), winslash = "/", mustWork = FALSE)
 
   r1 <- .dai_create_file("sub/new.R", "x <- 1\ny <- 2",
     base = tmp, restrict = TRUE, changes_file = cf)
-  expect_true(startsWith(r1, "OK"))
+  expect_true(startsWith(r1, "OK"), info = r1)
   expect_true(grepl("+ x <- 1", r1, fixed = TRUE)) # new-file preview
 
   r2 <- .dai_create_file("sub/new.R", "x <- 9",
     base = tmp, restrict = TRUE, changes_file = cf)
-  expect_true(startsWith(r2, "OK"))
+  expect_true(startsWith(r2, "OK"), info = r2)
 
   ens <- lapply(readLines(cf), jsonlite::fromJSON, simplifyVector = TRUE)
   expect_length(ens, 2L)
@@ -41,7 +41,7 @@ test_that("edit_file records edit entry with line counts", {
   tmp <- file.path(tempdir(), paste0("daiRH-chg-edit-", Sys.getpid()))
   dir.create(tmp, recursive = TRUE)
   on.exit(unlink(tmp, recursive = TRUE, force = TRUE), add = TRUE)
-  cf <- file.path(tmp, "changes.jsonl")
+  cf <- normalizePath(file.path(tmp, "changes.jsonl"), winslash = "/", mustWork = FALSE)
   writeLines(c("a <- 1", "b <- 2"), file.path(tmp, "f.R"))
   r <- .dai_edit_file("f.R", "b <- 2", "b <- 3",
     base = tmp, restrict = TRUE, changes_file = cf)
@@ -75,7 +75,7 @@ test_that("delete_file records delete entry and fails gracefully", {
   tmp <- file.path(tempdir(), paste0("daiRH-chg-del-", Sys.getpid()))
   dir.create(tmp, recursive = TRUE)
   on.exit(unlink(tmp, recursive = TRUE, force = TRUE), add = TRUE)
-  cf <- file.path(tmp, "changes.jsonl")
+  cf <- normalizePath(file.path(tmp, "changes.jsonl"), winslash = "/", mustWork = FALSE)
   writeLines(c("x <- 1", "y <- 2"), file.path(tmp, "gone.R"))
 
   r <- .dai_delete_file("gone.R", base = tmp, restrict = TRUE, changes_file = cf)
