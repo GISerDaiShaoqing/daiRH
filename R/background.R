@@ -569,11 +569,17 @@ dairh_bridge_start <- function() {
       next
     }
     rec <- tryCatch(readLines(f, warn = FALSE), error = function(e) NULL)
-    pid <- suppressWarnings(
-      as.integer(strsplit(paste(rec[[1]], collapse = " "), " ",
-        fixed = TRUE)[[1]][[1]])
-    )
-    if (is.na(pid) || pid <= 0L) {
+    # \u7A7A\u6587\u4EF6/\u8BFB\u5931\u8D25\uFF08\u6536\u675F\u671F\u53CC\u6E05\u9664\u7ADE\u6001\uFF09\u65F6 rec \u53EF\u80FD NULL/0 \u957F\u2014\u2014
+    # \u76F4\u53D6 [[1]] \u4F1A\u5D29\u6389\u6574\u8F6E\u626B\u63CF\uFF1Bpid \u96F6\u957F\u5EA6\u65F6 is.na \u4E5F\u4F1A\u62A5\u9519\uFF0C\u4E00\u5E76\u9632
+    pid <- if (length(rec)) {
+      suppressWarnings(
+        as.integer(strsplit(paste(rec[[1L]], collapse = " "), " ",
+          fixed = TRUE)[[1L]][[1L]])
+      )
+    } else {
+      NA_integer_
+    }
+    if (length(pid) != 1L || is.na(pid) || pid <= 0L) {
       unlink(f)
       next
     }

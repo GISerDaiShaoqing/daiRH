@@ -1,0 +1,321 @@
+# parallel delegation (swarm, 0.11 L3) tests
+# ASCII-only; Chinese via \uXXXX escapes
+
+test_that("swarm slot scheduler is deterministic", {
+  expect_identical(.dairh_swarm_schedule(0, 3, 2), 2L)
+  expect_identical(.dairh_swarm_schedule(1, 3, 2), 1L)
+  expect_identical(.dairh_swarm_schedule(2, 3, 2), 0L)
+  expect_identical(.dairh_swarm_schedule(0, 0, 2), 0L)
+  expect_identical(.dairh_swarm_schedule(5, 3, 2), 0L)
+  # missing slots default to 1; missing counts default to 0
+  expect_identical(.dairh_swarm_schedule(NULL, 2, NULL), 1L)
+})
+
+test_that("swarm tasks normalization drops objective-less elements", {
+  tks <- .dairh_swarm_tasks_normalize(list(
+    list(objective = "a"), list(objective = ""), list(objective = "b")
+  ))
+  expect_length(tks, 2)
+  expect_identical(tks[[2]]$objective, "b")
+  expect_identical(.dairh_swarm_tasks_normalize(NULL), list())
+  expect_identical(.dairh_swarm_tasks_normalize("notalist"), list())
+})
+
+test_that("swarm card renders per-sub states", {
+  dir <- file.path(tempdir(), paste0("daiRH-swarm-card-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(dir, recursive = TRUE, force = TRUE), add = TRUE)
+  pf <- file.path(dir, "d1-2.progress.json")
+  .dairh_progress_write(pf, "running", n_calls = 2L, budget = 8L, tool = "read_file")
+  subs <- list(
+    list(id = "d1-1", report = NULL, progress_file = NULL),
+    list(id = "d1-2", report = NULL, progress_file = pf),
+    list(id = "d1-3", report = .dairh_report_new("d1-3", "done",
+      findings = "ok", budget_used = 5L, budget = 8L))
+  )
+  html <- .dairh_swarm_card_html("d1", subs)
+  expect_true(grepl("swarm-d1", html, fixed = TRUE))
+  expect_true(grepl("\u6392\u961F\u4E2D", html, fixed = TRUE))   # queued
+  expect_true(grepl("\u8FD0\u884C\u4E2D", html, fixed = TRUE))   # running
+  expect_true(grepl("\u2705 \u5B8C\u6210", html, fixed = TRUE))  # done
+  expect_true(grepl("5/8", html, fixed = TRUE))
+  expect_true(grepl("read_file", html, fixed = TRUE))
+})
+
+# 0.11 E2E: a REAL callr child runs dairh_delegate_child_main against a mock
+# OpenAI endpoint. The mock itself lives in ANOTHER callr child -- a server in
+# the test process would never get serviced while the parent main thread is
+# busy polling (httpuv handlers sit on the later queue; this is exactly why
+# the gate decision relay is a separate process). Same pump pattern: pick a
+# port, publish the URL to a file, pump run_now in a loop.
+test_that("swarm child main runs a sub end-to-end via files", {
+  has_callr <- requireNamespace("callr", quietly = TRUE)
+  skip_if_not(has_callr)
+
+  url_file <- file.path(tempdir(), paste0("daiRH-mock-url-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  on.exit(unlink(url_file, force = TRUE), add = TRUE)
+  mock_px <- callr::r_bg(
+    func = function(uf) {
+      srv <- NULL
+      pt <- 0L
+      for (p in sample.int(20000, 50L) + 20000L) {
+        srv <- tryCatch(httpuv::startServer("127.0.0.1", p, list(
+          call = function(req) {
+            rb <- ""
+            tryCatch(
+              rb <- paste(req$rook.input$read_lines(), collapse = "\n"),
+              error = function(e) NULL
+            )
+            if (grepl("\"stream\":true", rb, fixed = TRUE)) {
+              sse <- paste0(
+                "data: {\"id\":\"m\",\"object\":\"chat.completion.chunk\",",
+                "\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",",
+                "\"content\":\"mock-ok\"},\"finish_reason\":null}],",
+                "\"usage\":null}\n\n",
+                "data: {\"id\":\"m\",\"object\":\"chat.completion.chunk\",",
+                "\"choices\":[{\"index\":0,\"delta\":{},",
+                "\"finish_reason\":\"stop\"}],",
+                "\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,",
+                "\"total_tokens\":2}}\n\n",
+                "data: [DONE]\n\n")
+              list(status = 200L,
+                headers = list("Content-Type" = "text/event-stream"),
+                body = sse)
+            } else {
+              list(status = 200L,
+                headers = list("Content-Type" = "application/json"),
+                body = jsonlite::toJSON(list(
+                  id = "m", object = "chat.completion",
+                  choices = list(list(index = 0,
+                    message = list(role = "assistant", content = "mock-ok"),
+                    finish_reason = "stop")),
+                  usage = list(prompt_tokens = 1, completion_tokens = 1,
+                    total_tokens = 2)
+                ), auto_unbox = TRUE, null = "null"))
+            }
+          }
+        )), error = function(e) NULL)
+        if (!is.null(srv)) { pt <- p; break }
+      }
+      if (is.null(srv)) return("no-port")
+      con <- file(uf, open = "wb")
+      writeBin(charToRaw(sprintf("http://127.0.0.1:%d/v1", pt)), con)
+      close(con)
+      end <- Sys.time() + 300
+      while (Sys.time() < end) {
+        tryCatch(later::run_now(0.1), error = function(e) NULL)
+        Sys.sleep(0.02)
+      }
+      srv$stopServer()
+      "done"
+    },
+    args = list(uf = url_file)
+  )
+  on.exit(tryCatch(mock_px$kill(), error = function(e) NULL), add = TRUE)
+
+  base_url <- ""
+  for (i in 1:60) { # 30s for the mock to pick a port and publish
+    if (file.exists(url_file)) {
+      base_url <- trimws(readLines(url_file, warn = FALSE)[[1]])
+      break
+    }
+    if (!mock_px$is_alive()) break
+    Sys.sleep(0.5)
+  }
+  skip_if(!nzchar(base_url), "mock endpoint did not come up")
+
+  cfg <- dairh_config_default()
+  cfg$provider <- "openai_compatible"
+  cfg$base_url <- base_url
+  cfg$model <- "mock-model"
+  cfg$api_key <- "not-needed"
+  cfg$trace <- FALSE
+  tb <- .dairh_taskbook_new("e2e1", "say pong")
+  handoff <- file.path(tempdir(), paste0("daiRH-handoff-e2e-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  on.exit(unlink(handoff, recursive = TRUE, force = TRUE), add = TRUE)
+  opts <- list(
+    handoff_dir = handoff,
+    changes_file = file.path(tempdir(), paste0("daiRH-child-chg-",
+      as.integer(Sys.time()), "-", Sys.getpid(), ".jsonl")),
+    progress_file = file.path(handoff, "e2e1.progress.json"),
+    gate = NULL
+  )
+  px <- callr::r_bg(
+    func = function(tb, c, o) {
+      getFromNamespace("dairh_delegate_child_main", "daiRH")(tb, c, o)
+    },
+    args = list(tb = tb, c = cfg, o = opts)
+  )
+  on.exit(tryCatch(px$kill(), error = function(e) NULL), add = TRUE)
+
+  rep <- NULL
+  for (i in 1:120) { # 120s: child cold boot + one mock round trip
+    rep <- tryCatch(
+      .dairh_handoff_read(handoff, "report", "e2e1"), error = function(e) NULL)
+    if (!is.null(rep)) break
+    if (!px$is_alive()) break
+    Sys.sleep(1)
+  }
+  expect_false(is.null(rep))
+  if (is.null(rep)) {
+    fail(paste0("child produced no report; alive=", px$is_alive(),
+      " err=", paste(utils::tail(px$read_all_error_lines(), 5), collapse = " | ")))
+  } else {
+    expect_identical(as.character(rep$status), "done")
+    expect_true(grepl("mock-ok", as.character(rep$findings), fixed = TRUE))
+    pr <- .dairh_progress_read(opts$progress_file)
+    expect_false(is.null(pr))
+    expect_identical(as.character(pr$status), "done")
+  }
+})
+
+# 0.11 regression (real panel, reproduced 2/2): the orchestrator must receive
+# the subs the wait loop filled in. List copy semantics silently dropped
+# proc/report, so every sub came back as the "0 steps killed" fallback while
+# the children had actually finished their work. The child-only E2E above
+# could not catch this -- this test runs the FULL orchestrator (mock in its
+# own child; delegate children spawned by the loop itself).
+test_that("swarm orchestrator collects real reports end-to-end", {
+  has_callr <- requireNamespace("callr", quietly = TRUE)
+  skip_if_not(has_callr)
+
+  url_file <- file.path(tempdir(), paste0("daiRH-mock-url-orch-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  on.exit(unlink(url_file, force = TRUE), add = TRUE)
+  mock_px <- callr::r_bg(
+    func = function(uf) {
+      srv <- NULL
+      pt <- 0L
+      for (p in sample.int(20000, 50L) + 20000L) {
+        srv <- tryCatch(httpuv::startServer("127.0.0.1", p, list(
+          call = function(req) {
+            rb <- ""
+            tryCatch(
+              rb <- paste(req$rook.input$read_lines(), collapse = "\n"),
+              error = function(e) NULL
+            )
+            if (grepl("\"stream\":true", rb, fixed = TRUE)) {
+              sse <- paste0(
+                "data: {\"id\":\"m\",\"object\":\"chat.completion.chunk\",",
+                "\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",",
+                "\"content\":\"mock-ok\"},\"finish_reason\":null}],",
+                "\"usage\":null}\n\n",
+                "data: {\"id\":\"m\",\"object\":\"chat.completion.chunk\",",
+                "\"choices\":[{\"index\":0,\"delta\":{},",
+                "\"finish_reason\":\"stop\"}],",
+                "\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,",
+                "\"total_tokens\":2}}\n\n",
+                "data: [DONE]\n\n")
+              list(status = 200L,
+                headers = list("Content-Type" = "text/event-stream"),
+                body = sse)
+            } else {
+              list(status = 200L,
+                headers = list("Content-Type" = "application/json"),
+                body = jsonlite::toJSON(list(
+                  id = "m", object = "chat.completion",
+                  choices = list(list(index = 0,
+                    message = list(role = "assistant", content = "mock-ok"),
+                    finish_reason = "stop")),
+                  usage = list(prompt_tokens = 1, completion_tokens = 1,
+                    total_tokens = 2)
+                ), auto_unbox = TRUE, null = "null"))
+            }
+          }
+        )), error = function(e) NULL)
+        if (!is.null(srv)) { pt <- p; break }
+      }
+      if (is.null(srv)) return("no-port")
+      con <- file(uf, open = "wb")
+      writeBin(charToRaw(sprintf("http://127.0.0.1:%d/v1", pt)), con)
+      close(con)
+      end <- Sys.time() + 300
+      while (Sys.time() < end) {
+        tryCatch(later::run_now(0.1), error = function(e) NULL)
+        Sys.sleep(0.02)
+      }
+      srv$stopServer()
+      "done"
+    },
+    args = list(uf = url_file)
+  )
+  on.exit(tryCatch(mock_px$kill(), error = function(e) NULL), add = TRUE)
+
+  base_url <- ""
+  for (i in 1:60) {
+    if (file.exists(url_file)) {
+      base_url <- trimws(readLines(url_file, warn = FALSE)[[1]])
+      break
+    }
+    if (!mock_px$is_alive()) break
+    Sys.sleep(0.5)
+  }
+  skip_if(!nzchar(base_url), "mock endpoint did not come up")
+
+  cfg <- dairh_config_default()
+  cfg$provider <- "openai_compatible"
+  cfg$base_url <- base_url
+  cfg$model <- "mock-model"
+  cfg$api_key <- "not-needed"
+  cfg$trace <- FALSE
+
+  handoff <- file.path(tempdir(), paste0("daiRH-swarm-orch-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  on.exit(unlink(handoff, recursive = TRUE, force = TRUE), add = TRUE)
+  state <- .dairh_new_state(cfg)
+  state$panel_session <- TRUE
+  state$handoff_dir <- handoff
+  state$changes_file <- file.path(tempdir(), paste0("dairh-changes-orch-",
+    as.integer(Sys.time()), "-", Sys.getpid(), ".jsonl"))
+
+  out <- .dairh_delegate_swarm(list(
+    list(objective = "say A"), list(objective = "say B")
+  ), cfg, state)
+
+  expect_true(startsWith(out, "OK: "))
+  expect_true(grepl("2/2", out, fixed = TRUE))
+  # two structured report blocks with live ids (not the zero-step fallback)
+  expect_identical(
+    length(gregexpr("\u5B50\u4EE3\u7406\u62A5\u544A", out, fixed = TRUE)[[1]]), 2L)
+  expect_false(grepl("\u672A\u4EA7\u51FA\u62A5\u544A", out, fixed = TRUE))
+  expect_true(grepl("mock-ok", out, fixed = TRUE))
+})
+
+# gate integration for the swarm loop: scan sees brief/detail; card builder
+# embeds them; promote helper works with a real .always marker
+test_that("swarm gate scan carries brief/detail and promote works", {
+  dir <- file.path(tempdir(), paste0("daiRH-gate-swscan-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(dir, recursive = TRUE, force = TRUE), add = TRUE)
+  id <- .dairh_gate_panel_request(dir, "run_r_code", "sub", "sum",
+    brief = "BRIEF", detail = "<details>D</details>")
+  sc <- .dairh_gate_scan(dir, character(0))
+  expect_identical(sc$ids, id)
+  expect_identical(as.character(sc$items[[id]]$brief), "BRIEF")
+  expect_identical(as.character(sc$items[[id]]$detail), "<details>D</details>")
+  html <- .dairh_gate_panel_card(id, sc$items[[id]]$tool,
+    sc$items[[id]]$agent, sc$items[[id]]$summary, "",
+    brief = sc$items[[id]]$brief, detail = sc$items[[id]]$detail)
+  expect_true(grepl("<details>D</details>", html, fixed = TRUE))
+  expect_true(grepl("BRIEF", html, fixed = TRUE))
+
+  # allow_env must be an ENVIRONMENT (the promote helper writes it in place —
+  # list copies would drop the mutation, same trap as relay_box)
+  ui <- list(session = NULL, allow_env = new.env(parent = emptyenv()),
+    relay_box = new.env(parent = emptyenv()))
+  ui$allow_env$allow <- character(0)
+  # no .always marker -> no promotion, no error
+  .dairh_gate_decide(dir, id, "allow")
+  .dairh_gate_promote_always(ui, dir, id)
+  expect_identical(ui$allow_env$allow, character(0))
+  # with .always marker -> tool promoted into the session allowlist
+  al <- file(file.path(dir, paste0(id, ".always")), open = "wb")
+  writeBin(charToRaw("1"), al)
+  close(al)
+  .dairh_gate_promote_always(ui, dir, id)
+  expect_true("run_r_code" %in% ui$allow_env$allow)
+})

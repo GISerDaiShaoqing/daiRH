@@ -92,10 +92,118 @@
   .dai_clip(enc2utf8(s), 160)
 }
 
+# \u9762\u677F\u5361\u7247\u53EF\u89C1\u533A\uFF080.11 \u7626\u8EAB\u7248\uFF09\uFF1A\u53EA\u62A5\u6587\u4EF6\u540D+\u884C\u6570\uFF0C\u53D8\u66F4\u5185\u5BB9\u85CF\u8FDB\u6298\u53E0\u5757\u2014\u2014
+# \u65E7\u7248\u53EF\u89C1\u533A\u5E26\u201C\u65E7\uFF1A\u2026 \u2192 \u65B0\uFF1A\u2026\u201D\u622A\u56FE\u88C1\u5207\uFF0C\u5B9E\u6D4B\u53C8\u6324\u53C8\u4E11\uFF1B\u7EC8\u7AEF CLI \u4ECD\u7528 _summary \u5BCC\u7248
+.dairh_gate_brief <- function(args, tool = "") {
+  path <- tryCatch(as.character(args$path %||% ""), error = function(e) "")
+  if (identical(tool, "create_file") && nzchar(path)) {
+    n <- tryCatch(
+      length(strsplit(paste(as.character(args$content %||% ""), collapse = "\n"),
+        "\n", fixed = TRUE)[[1]]),
+      error = function(e) 0L
+    )
+    return(paste0(path, "\uFF08\u65B0\u5EFA/\u8986\u76D6\uFF0C+", n, " \u884C\uFF09"))
+  }
+  if (identical(tool, "edit_file") && nzchar(path)) {
+    no <- tryCatch(
+      length(strsplit(paste(as.character(args$old_string %||% ""), collapse = "\n"),
+        "\n", fixed = TRUE)[[1]]),
+      error = function(e) 0L
+    )
+    nn <- tryCatch(
+      length(strsplit(paste(as.character(args$new_string %||% ""), collapse = "\n"),
+        "\n", fixed = TRUE)[[1]]),
+      error = function(e) 0L
+    )
+    return(paste0(path, "\uFF08\u7F16\u8F91\uFF0C-", no, "/+", nn, " \u884C\uFF09"))
+  }
+  if (identical(tool, "delete_file") && nzchar(path)) {
+    n <- tryCatch(length(suppressWarnings(readLines(path, warn = FALSE,
+      n = 5000L))), error = function(e) -1L)
+    return(paste0(path, "\uFF08\u5220\u9664",
+      if (n >= 0L) paste0("\uFF0C", n, " \u884C") else "", "\uFF09"))
+  }
+  if (identical(tool, "run_r_code")) {
+    n <- tryCatch(
+      length(strsplit(paste(as.character(args$code %||% ""), collapse = "\n"),
+        "\n", fixed = TRUE)[[1]]),
+      error = function(e) 0L
+    )
+    return(paste0("\u8FD0\u884C R \u4EE3\u7801\uFF08", n, " \u884C\uFF09"))
+  }
+  s <- tryCatch(
+    paste(jsonlite::toJSON(args, auto_unbox = TRUE, null = "null"), collapse = ""),
+    error = function(e) ""
+  )
+  .dai_clip(enc2utf8(s), 160)
+}
+
+# \u5361\u7247\u6298\u53E0\u5757\uFF080.11\uFF09\uFF1A\u539F\u751F <details>\uFF0C\u70B9\u5F00\u624D\u89C1\u5185\u5BB9\u2014\u2014\u4E0D\u4F9D\u8D56 shiny \u8F93\u5165\u961F\u5217
+# \uFF08\u540C\u6B65\u5DE5\u5177\u5FAA\u73AF\u671F\u95F4 busyCount \u51BB\u7ED3\uFF0CJS \u4E8B\u4EF6\u5168\u6B7B\uFF0Cdetails \u662F\u6D4F\u89C8\u5668\u539F\u751F\u884C\u4E3A\uFF09\u3002
+# \u5185\u5BB9\u5168\u90E8\u7ECF htmlEscape\uFF1B\u65E0\u53EF\u5C55\u5185\u5BB9\u8FD4\u56DE \"\"\uFF08\u5361\u7247\u4E0D\u653E\u7A7A\u6298\u53E0\u5757\uFF09\u3002
+.dairh_gate_detail <- function(args, tool = "") {
+  esc <- function(x) htmltools::htmlEscape(enc2utf8(paste(x, collapse = "\n")))
+  pre <- function(body, label) {
+    if (!nzchar(body)) return("")
+    paste0(
+      "<details style='margin:5px 0 2px 0;'>",
+      "<summary style='cursor:pointer;font-size:12px;color:#1a6faa;'>",
+      label, "</summary>",
+      "<pre style='margin:4px 0 0 0;padding:6px;background:#f6f8fa;",
+      "border-radius:6px;font-size:12px;white-space:pre-wrap;",
+      "word-break:break-all;max-height:260px;overflow:auto;'>",
+      body, "</pre></details>"
+    )
+  }
+  if (identical(tool, "edit_file")) {
+    old_l <- tryCatch(
+      strsplit(paste(as.character(args$old_string %||% ""), collapse = "\n"),
+        "\n", fixed = TRUE)[[1]], error = function(e) character(0))
+    new_l <- tryCatch(
+      strsplit(paste(as.character(args$new_string %||% ""), collapse = "\n"),
+        "\n", fixed = TRUE)[[1]], error = function(e) character(0))
+    d <- tryCatch(.dai_diff_excerpt(old_l, new_l), error = function(e) character(0))
+    return(pre(esc(d), "\u67E5\u770B\u53D8\u66F4"))
+  }
+  if (identical(tool, "create_file")) {
+    lines <- tryCatch(
+      strsplit(paste(as.character(args$content %||% ""), collapse = "\n"),
+        "\n", fixed = TRUE)[[1]], error = function(e) character(0))
+    if (length(lines) > 40L) {
+      lines <- c(lines[seq_len(40L)],
+        paste0("\u2026\uFF08\u5171 ", length(lines), " \u884C\uFF0C\u5DF2\u622A\u65AD\uFF09"))
+    }
+    return(pre(esc(lines), "\u67E5\u770B\u5C06\u5199\u5165\u7684\u5185\u5BB9"))
+  }
+  if (identical(tool, "delete_file")) {
+    path <- tryCatch(as.character(args$path %||% ""), error = function(e) "")
+    if (!nzchar(path)) return("")
+    lines <- tryCatch(suppressWarnings(readLines(path, warn = FALSE,
+      n = 10L)), error = function(e) character(0))
+    if (!length(lines)) return("")
+    if (length(lines) == 10L) {
+      lines <- c(lines, "\u2026\uFF08\u4EC5\u5F00\u5934 10 \u884C\uFF09")
+    }
+    return(pre(esc(lines), "\u67E5\u770B\u5C06\u5220\u9664\u7684\u6587\u4EF6\u5F00\u5934"))
+  }
+  if (identical(tool, "run_r_code")) {
+    lines <- tryCatch(
+      strsplit(paste(as.character(args$code %||% ""), collapse = "\n"),
+        "\n", fixed = TRUE)[[1]], error = function(e) character(0))
+    if (length(lines) > 60L) {
+      lines <- c(lines[seq_len(60L)],
+        paste0("\u2026\uFF08\u5171 ", length(lines), " \u884C\uFF0C\u5DF2\u622A\u65AD\uFF09"))
+    }
+    return(pre(esc(lines), "\u67E5\u770B\u5B8C\u6574\u4EE3\u7801"))
+  }
+  ""
+}
+
 # ---- \u9762\u677F\u540E\u7AEF\uFF08\u6587\u4EF6\u534F\u8BAE\uFF09------------------------------------------------
 
 # \u843D\u4E00\u4E2A\u6279\u51C6\u8BF7\u6C42\u6587\u4EF6\uFF0C\u8FD4\u56DE\u4F1A\u8BDD\u5185\u552F\u4E00 id\uFF08\u4EC5 [A-Za-z0-9-]\uFF0C\u9009\u62E9\u5668/\u6587\u4EF6\u540D\u4E24\u5B89\u5168\uFF09
-.dairh_gate_panel_request <- function(dir, tool, agent, summary = "") {
+.dairh_gate_panel_request <- function(dir, tool, agent, summary = "",
+                                      brief = "", detail = "") {
   id <- sprintf(
     "g%d-%s",
     as.integer(Sys.time()),
@@ -103,6 +211,10 @@
   )
   body <- jsonlite::toJSON(list(
     id = id, tool = tool, agent = agent, summary = summary,
+    # 0.11\uFF1Abrief=\u5361\u7247\u53EF\u89C1\u533A\uFF08\u6587\u4EF6\u540D+\u884C\u6570\uFF09\uFF0Cdetail=\u6298\u53E0\u5757 HTML
+    # \uFF08\u6784\u5361\u65F6\u5DF2\u8F6C\u4E49\uFF0C\u843D\u76D8\u539F\u6837\u5B58\uFF09\uFF1B\u65E7 request.json \u65E0\u8FD9\u4E24\u5B57\u6BB5\u65F6
+    # \u8BFB\u5230 NULL\uFF0C\u5361\u7247\u56DE\u843D summary
+    brief = brief, detail = detail,
     pid = Sys.getpid(), # \u53D1\u8D77\u65B9 pid\uFF08\u5BF9\u8D26\u7528\uFF1A\u4E3B\u7EBF\u7A0B\u540C pid\uFF0Cworker \u4E3A\u5B50 pid\uFF09
     ts = format(Sys.time(), "%Y-%m-%d %H:%M:%OS3")
   ), auto_unbox = TRUE, null = "null")
@@ -156,8 +268,14 @@
 # \u89E3\u6CD5\uFF1A\u4E2D\u7EE7\u8DD1\u5728\u72EC\u7ACB\u5B50\u8FDB\u7A0B\uFF08callr::r_bg\uFF0C\u81EA\u5E26 service \u5FAA\u73AF\u2014\u2014\u4E0E\u672C\u9879\u76EE
 # \u8DE8\u8FDB\u7A0B\u56DE\u5F52\u6D4B\u8BD5\u540C\u673A\u5236\uFF09\uFF1A\u5361\u7247 onclick fetch \u5B83\uFF0C\u5B83\u76F4\u63A5\u5199\u51B3\u5B9A\u6587\u4EF6\uFF1B
 # \u7B49\u5F85\u5FAA\u73AF\u7EAF\u6587\u4EF6\u8F6E\u8BE2\u5373\u53EF\u3002\u4E2D\u7EE7\u4EC5\u76D1 127.0.0.1\uFF0C\u968F\u9762\u677F\u505C\u6B62\u800C\u9000\u51FA\u3002
+# \u5BFF\u547D\u9ED8\u8BA4 240 \u5206\uFF08\u539F 30\uFF1A\u957F\u4F1A\u8BDD\u540E\u534A\u6BB5\u5FC5\u7136\u8FC7\u671F\uFF0C\u5361\u7247\u6309\u94AE\u5168\u90E8\u6307\u5411\u6B7B\u7AEF\u53E3\u2014\u2014
+# 2026-12 \u5B9E\u6D4B\u7B2C 6/7 \u8F6E timeout \u6839\u56E0\uFF09\uFF1B\u6B7B\u4EA1\u7531\u7B49\u5F85\u6BB5\u63A2\u9488\u81EA\u52A8\u91CD\u542F\uFF0C\u5BFF\u547D\u53EA\u662F\u515C\u5E95\u3002
 
-.dairh_gate_relay_start <- function(dir, mins = 30) {
+.dairh_gate_relay_start <- function(dir, mins = 240) {
+  # \u5148\u64A4\u65E7 relay-url.txt\uFF1A\u7236\u4FA7\u8F6E\u8BE2\u53EA\u8BA4\u201C\u6587\u4EF6\u5B58\u5728\u201D\uFF0C\u91CD\u542F\u573A\u666F
+  # \u4E0B\u5B83\u88AB\u524D\u4E00\u4EFB\u7559\u4E0B\uFF08\u6307\u5411\u6B7B\u7AEF\u53E3\uFF09\uFF0C\u4E0D\u64A4\u7684\u8BDD\u8F6E\u8BE2\u79EC\u523B\u8FD4\u56DE\u9648\u65E7
+  # URL\u3001\u65B0\u5B50\u8FDB\u7A0B\u8FD8\u5728\u542F\u52A8\u5C31\u88AB\u5F53\u6210\u5C31\u7EEA
+  unlink(file.path(dir, "relay-url.txt"), force = TRUE)
   px <- callr::r_bg(
     func = function(d, minutes) {
       # httpuv \u7ECF :: \u8C03\u7528\u81EA\u52A8\u52A0\u8F7D\u547D\u540D\u7A7A\u95F4\uFF08\u5305\u5185\u4EE3\u7801\u7981\u7528 library()\uFF0C
@@ -190,12 +308,15 @@
             what <- getq(qs, "what")
             note <- getq(qs, "note")
             always <- identical(what, "always")
-            ok <- decide(d, id, if (always) "allow" else what)
-            if (ok && always) {
+            # .always \u5148\u4E8E .decision \u843D\u76D8\uFF1A\u7B49\u5F85\u6BB5 0.15s \u8F6E\u8BE2\u53EF\u80FD\u6B63\u597D\u843D\u5728\u4E24\u5199
+            # \u4E4B\u95F4\uFF0C\u8BFB\u5230\u51B3\u5B9A\u65F6 .always \u5C1A\u672A\u5199\u51FA \u2192 \u201C\u672C\u4F1A\u8BDD\u603B\u662F\u5141\u8BB8\u201D\u9759\u9ED8
+            # \u4E22\u63D0\u5347\u3001\u4E0B\u8F6E\u540C\u5DE5\u5177\u518D\u5F39\u5361\uFF082026-12 \u5B9E\u6D4B\u7B2C 4 \u8F6E\u53EF\u7591\u73B0\u573A\uFF09\u3002
+            if (always && nzchar(id) && grepl("^[A-Za-z0-9-]+$", id)) {
               con <- tryCatch(file(file.path(d, paste0(id, ".always")),
                 open = "wb"), error = function(e) NULL)
               if (!is.null(con)) { writeBin(charToRaw("1"), con); close(con) }
             }
+            ok <- decide(d, id, if (always) "allow" else what)
             # \u9644\u8A00\uFF08\u53EF\u9009\uFF09\uFF1A\u7528\u6237\u5728\u5361\u7247\u8F93\u5165\u6846\u91CC\u7684\u610F\u89CF\uFF0C
             # \u843D <id>.note \u6587\u4EF6\uFF0C\u7B49\u5F85\u6BB5\u8BFB\u540E\u9644\u8FDB\u5DE5\u5177\u7ED3\u679C/\u62D2\u7EDD\u6587\u672C
             if (ok && nzchar(note)) {
@@ -225,6 +346,9 @@
       }
       end <- Sys.time() + minutes * 60
       while (Sys.time() < end) {
+        # \u95E8\u76EE\u5F55\u88AB\u64A4\uFF08\u9762\u677F onStop\uFF09\u5373\u9000\u51FA\u2014\u2014\u9762\u677F\u5D29\u6E83\u3001onStop \u672A\u8DD1\u7684
+        # \u573A\u666F\u4E0B\u4E5F\u4E0D\u957F\u671F\u6E38\u79BB\uFF08\u5BFF\u547D\u4E0A\u9650\u4ECD\u515C\u5E95\uFF09
+        if (!dir.exists(d)) break
         # httpuv \u540E\u53F0\u7EBF\u7A0B\u6A21\u5F0F\u4E0B\u56DE\u8C03\u6392\u5728\u5168\u5C40 later \u961F\u5217\uFF0C
         # \u5FC5\u987B\u7528 run_now \u6CF5\uFF08service() \u5728\u8BE5\u6A21\u5F0F\u4E0B\u4E0D\u8BFB\u5E27\uFF09
         tryCatch(later::run_now(0.1), error = function(e) NULL)
@@ -263,7 +387,31 @@
   invisible(TRUE)
 }
 
-.dairh_gate_panel_card <- function(id, tool, agent, summary, relay_url = "") {
+# \u4E2D\u7EE7\u5065\u5EB7\u63A2\u9488\uFF1A\u5B58\u6D3B\u68C0\u67E5\uFF0C\u6B7B\u4EA1\u5373\u91CD\u542F\uFF08callr \u51B7\u542F\u9884\u7B97 ~20s\uFF1B
+# \u7EAF\u8FDB\u7A0B\u64CD\u4F5C\uFF0C\u5728\u540C\u6B65\u5DE5\u5177\u5FAA\u73AF\u5360\u6B7B\u4E3B\u7EBF\u7A0B\u65F6\u4E5F\u80FD\u76F4\u63A5\u8C03\u7528\uFF09\u3002\u53E5\u67C4\u5199\u8FDB
+# ui$relay_box\uFF08\u73AF\u5883\uFF0C\u5F15\u7528\u8BED\u4E49\uFF09\u2014\u2014list \u62F7\u8D1D\u4F1A\u628A\u5199\u56DE\u4E22\u5728\u672C\u5730\u5E27\uFF0C\u4E0B\u4E00\u6B21
+# ask \u53C8\u4ECE harness env \u62FF\u5230\u65E7\u6B7B\u53E5\u67C4\uFF0C\u6BCF\u6B21\u90FD\u91CD\u542F\u4E00\u4E2A\u65B0\u4E2D\u7EE7\u3001\u65E7\u4E2D\u7EE7\u6210\u5B64\u513F\u3002
+# \u63A2\u9488\u53EA\u5728\u7B49\u5F85\u671F\u8FD0\u884C\uFF1B\u95F4\u6B47\u671F\uFF08\u6A21\u578B\u56DE\u5408\uFF09\u7684\u4E2D\u7EE7\u6B7B\u4EA1\u7531\u4E0B\u4E00\u6B21\u7B49\u5F85\u7684\u9996\u63A2\u515C\u5E95\u3002
+.dairh_gate_relay_ensure <- function(ui, dir, mins = 240) {
+  if (is.null(ui)) return(invisible(FALSE))
+  box <- ui$relay_box
+  if (is.null(box)) return(invisible(FALSE))
+  proc <- box$process
+  if (!is.null(proc) && isTRUE(proc$is_alive())) return(invisible(FALSE))
+  if (!is.null(proc)) tryCatch(proc$kill(), error = function(e) NULL)
+  relay <- tryCatch(.dairh_gate_relay_start(dir, mins = mins), error = function(e) NULL)
+  if (is.null(relay)) return(invisible(FALSE))
+  box$process <- relay$process
+  box$url <- relay$url
+  if (identical(Sys.getenv("DAIRH_GATE_DEBUG"), "1")) {
+    cat("GATE-RELAY-RESTART:", if (nzchar(relay$url)) relay$url else "FAIL",
+      "\n", file = stderr())
+  }
+  invisible(TRUE)
+}
+
+.dairh_gate_panel_card <- function(id, tool, agent, summary, relay_url = "",
+                                   brief = "", detail = "") {
   who <- if (identical(agent, "sub")) "\u5B50\u4EE3\u7406" else "Agent"
   btn <- function(what, label, cls, with_note = FALSE) {
     # \u51B3\u7B56\u8D70\u4E2D\u7EE7 fetch\uFF08\u5199\u51B3\u5B9A\u6587\u4EF6\uFF0C\u4E0D\u7ECF shiny \u8F93\u5165\u961F\u5217\u2014\u2014\u540C\u6B65\u5DE5\u5177
@@ -291,10 +439,13 @@
     "<div class='dai-gate-card' data-gate-id='", id, "' style='border:1px solid #e3a008;",
     "background:#fff8e6;border-radius:8px;padding:6px 10px;margin:4px 0;font-size:13px;line-height:1.5;'>",
     "<b>", who, "</b> \u8BF7\u6C42\u6267\u884C <code>", htmltools::htmlEscape(tool), "</code>",
-    if (nzchar(summary)) paste0(
+    # \u53EF\u89C1\u533A\uFF1Abrief \u4F18\u5148\uFF08\u7626\u7248\uFF09\uFF0C\u65E7 request.json \u65E0 brief \u65F6\u56DE\u843D summary
+    if (nzchar(brief) || nzchar(summary)) paste0(
       "<div style='color:#666;margin-top:2px;word-break:break-all;'>",
-      htmltools::htmlEscape(.dai_clip(summary, 200)), "</div>"
+      htmltools::htmlEscape(.dai_clip(if (nzchar(brief)) brief else summary, 200)),
+      "</div>"
     ) else "",
+    if (nzchar(detail)) detail else "",
     if (nzchar(relay_url)) paste0(
       "<div style='margin:6px 0 2px 0;'>",
       "<input id='gate_note_", id, "' type='text' placeholder='\u9644\u8A00\uFF1A\u7ED9 Agent \u7684\u610F\u89CF / \u8C03\u6574\u8981\u6C42\uFF08\u53EF\u7A7A\uFF09'",
@@ -316,9 +467,10 @@
   seen_ts <- -Inf
   card_sent <- FALSE
   ui <- .dairh_harness_env$panel_gate_ui
-  relay_url_now <- as.character(ui$relay_url %||% "")
+  relay_url_now <- as.character(ui$relay_box$url %||% "")
   card_url <- "" # \u5DF2\u53D1\u5361\u7247\u6240\u7528\u7684\u4E2D\u7EE7 URL\uFF08\u7A7A = \u56DE\u843D\u7248\uFF09\uFF1B\u4E2D\u7EE7\u665A\u5230\u65F6\u6362\u7247
   last_tick <- NULL
+  last_probe <- NULL
   repeat {
     # \u56DE\u843D\u901A\u9053\uFF1ADirect-onInputChange \uFF08\u540C\u6B65\u5FAA\u73AF\u671F\u95F4\u8BE5\u961F\u5217\u88AB busyCount
     # \u51BB\u7ED3\uFF0C\u4E3B\u901A\u9053\u662F\u4E2D\u7EE7 fetch\uFF1B\u8FD9\u6BB5\u4FDD\u7559\u7ED9\u5F02\u6B65\u4E16\u754C\u7528\uFF09
@@ -359,17 +511,8 @@
       )
       # \u4E2D\u7EE7\u7684\u201C\u672C\u4F1A\u8BDD\u603B\u662F\u5141\u8BB8\u201D\uFF1A\u51B3\u5B9A=allow \u4E14\u5B58\u5728 .always \u6807\u8BB0
       # \u2192 \u628A\u5DE5\u5177\u63D0\u8FDB\u4F1A\u8BDD\u7EA7\u653E\u884C\u540D\u5355\uFF08\u540E\u7EED\u8C03\u7528\u4E0D\u518D\u51FA\u5361\uFF09
-      if (identical(out, "allow") &&
-          file.exists(file.path(dir, paste0(id, ".always")))) {
-        tg_tool <- tryCatch({
-          info0 <- jsonlite::fromJSON(file.path(dir, paste0(id, ".request.json")),
-            simplifyVector = TRUE)
-          as.character(info0$tool)
-        }, error = function(e) "")
-        if (nzchar(tg_tool) && !is.null(ui) &&
-            !(tg_tool %in% ui$allow_env$allow)) {
-          ui$allow_env$allow <- c(ui$allow_env$allow, tg_tool)
-        }
+      if (identical(out, "allow")) {
+        .dairh_gate_promote_always(ui, dir, id)
       }
       # \u9644\u8A00\uFF08\u53EF\u9009\uFF09\uFF1A\u7528\u6237\u5728\u5361\u7247\u8F93\u5165\u6846\u7684\u610F\u89CF\uFF0C\u6302 attr \u5E26\u51FA
       note_f <- file.path(dir, paste0(id, ".note"))
@@ -395,14 +538,30 @@
         if (tick %% 3 == 0) {
           cat(sprintf("GATE-WAIT t=%ds relay-alive=%s dir-files=%s\n",
             tick,
-            if (!is.null(ui$relay_process)) isTRUE(ui$relay_process$is_alive()) else NA,
+            if (!is.null(ui$relay_box) && !is.null(ui$relay_box$process))
+              isTRUE(ui$relay_box$process$is_alive()) else NA,
             paste(list.files(dir), collapse = ",")), file = stderr())
         }
       }
     }
-    # \u4E2D\u7EE7 URL \u53EF\u80FD\u8FDF\u5230\uFF08\u5D4C\u5957 callr \u51B7\u542F\u52A8\u6162\uFF09\uFF1A\u6BCF\u8F6E\u91CD\u8BFB\uFF0C
-    # \u4E4B\u524D\u5DF2\u53D1\u7684\u56DE\u843D\u7248\u5361\uFF08onInputChange \u5728\u540C\u6B65\u5FAA\u73AF\u91CC\u6B7B\u8DEF\uFF09\u8981\u6362\u6210 fetch \u7248
-    if (!nzchar(relay_url_now)) {
+    # \u4E2D\u7EE7\u63A2\u9488\uFF08\u9996\u8F6E\u5373\u63A2\uFF0C\u540E\u6BCF 3s\uFF09\uFF1A\u6B7B\u4EA1\u5373\u91CD\u542F\uFF0C\u5E76\u65E0\u6761\u4EF6\u91CD\u8BFB
+    # relay-url.txt\u3002\u65E7\u7248\u53EA\u5728\u4E3A\u7A7A\u65F6\u91CD\u8BFB\u2014\u2014URL \u4E00\u65E6\u53D1\u5E03\u5C31\u6C38\u4E0D\u5237\u65B0\uFF0C
+    # \u4E2D\u7EE7\u8FC7\u671F\u540E\u5361\u7247\u6309\u94AE\u5168\u90E8\u6307\u5411\u6B7B\u7AEF\u53E3\uFF082026-12 \u5B9E\u6D4B\u7B2C 6/7 \u8F6E
+    # timeout \u6839\u56E0\uFF09\u3002\u91CD\u542F\u963B\u585E\u6700\u591A ~20s\uFF0C\u4ECE\u8D85\u65F6\u9884\u7B97\u91CC\u6263\uFF08\u597D\u4E8E\u6574\u4F53
+    # \u5931\u8054\uFF09\uFF1B\u91CD\u542F\u5B8C\u6210\u540E\u65B0 URL \u4E0B\u4E00\u8F6E\u6362\u5361\u3002\u65E0 ui\uFF08worker \u4FA7\uFF09\u4FDD\u7559
+    # \u65E7\u884C\u4E3A\uFF1A\u4EC5\u5728\u4E3A\u7A7A\u65F6\u91CD\u8BFB\uFF0C\u964D\u7EA7\u4E3A\u7EAF\u6587\u4EF6\u8F6E\u8BE2\u3002
+    if (!is.null(ui)) {
+      now <- Sys.time()
+      if (is.null(last_probe) ||
+          as.numeric(difftime(now, last_probe, units = "secs")) >= 3) {
+        last_probe <- now
+        .dairh_gate_relay_ensure(ui, dir)
+        relay_url_now <- tryCatch(
+          trimws(readLines(file.path(dir, "relay-url.txt"), warn = FALSE)[[1]]),
+          error = function(e) relay_url_now
+        )
+      }
+    } else if (!nzchar(relay_url_now)) {
       relay_url_now <- tryCatch(
         trimws(readLines(file.path(dir, "relay-url.txt"), warn = FALSE)[[1]]),
         error = function(e) ""
@@ -418,7 +577,9 @@
         id, if (!is.null(info)) as.character(info$tool) else "",
         if (!is.null(info)) as.character(info$agent) else "main",
         if (!is.null(info)) as.character(info$summary) else "",
-        relay_url_now
+        relay_url_now,
+        brief = if (!is.null(info)) as.character(info$brief %||% "") else "",
+        detail = if (!is.null(info)) as.character(info$detail %||% "") else ""
       )
       if (card_sent) {
         # \u6362\u7247\uFF1A\u5148\u64A4\u65E7\u5361\u518D\u6CE8\u65B0\u5361
@@ -451,7 +612,10 @@
   ok <- tryCatch(
     {
       dir.create(dir, recursive = TRUE, showWarnings = FALSE)
-      id <- .dairh_gate_panel_request(dir, tool, agent, .dairh_gate_summary(args, tool))
+      id <- .dairh_gate_panel_request(dir, tool, agent,
+        .dairh_gate_summary(args, tool),
+        brief = .dairh_gate_brief(args, tool),
+        detail = .dairh_gate_detail(args, tool))
       TRUE
     },
     error = function(e) FALSE
@@ -475,6 +639,185 @@
     )
   }
   dec
+}
+
+# ---- \u5171\u4EAB\u52A9\u624B\uFF08\u7B49\u5F85\u73AF\u4E0E swarm \u73AF\u5171\u7528\uFF0C0.11\uFF09--------------------------
+
+# \u201C\u672C\u4F1A\u8BDD\u603B\u662F\u5141\u8BB8\u201D\u63D0\u5347\uFF1A\u51B3\u5B9A=allow \u4E14 .always \u5B58\u5728 \u2192 \u628A\u5DE5\u5177\u63D0\u8FDB
+# \u4F1A\u8BDD\u7EA7\u653E\u884C\u540D\u5355\uFF08ui$allow_env \u662F\u73AF\u5883\uFF0C\u5F15\u7528\u8BED\u4E49\u53EF\u5C31\u5730\u5199\uFF09\u3002
+.dairh_gate_promote_always <- function(ui, dir, id) {
+  if (is.null(ui) || is.null(ui$allow_env)) return(invisible(FALSE))
+  if (!file.exists(file.path(dir, paste0(id, ".always")))) {
+    return(invisible(FALSE))
+  }
+  tg_tool <- tryCatch({
+    info0 <- jsonlite::fromJSON(file.path(dir, paste0(id, ".request.json")),
+      simplifyVector = TRUE)
+    as.character(info0$tool)
+  }, error = function(e) "")
+  if (!nzchar(tg_tool)) return(invisible(FALSE))
+  if (!(tg_tool %in% ui$allow_env$allow)) {
+    ui$allow_env$allow <- c(ui$allow_env$allow, tg_tool)
+  }
+  invisible(TRUE)
+}
+
+# swarm \u8FDB\u5EA6\u5361\uFF08dairh-gate-replace \u539F\u5730\u66F4\u65B0\uFF0C\u4E0D\u5806\u53E0\uFF09\uFF1A\u6BCF\u5B50\u4E00\u884C\u2014\u2014
+# \u6392\u961F\u4E2D / \u8FD0\u884C\u4E2D(\u6B65\u6570\u00B7\u5F53\u524D\u5DE5\u5177) / \u5B8C\u6210 / \u90E8\u5206 / \u5931\u8D25\u3002
+.dairh_swarm_card_html <- function(delegation_id, subs) {
+  rows <- vapply(subs, function(s) {
+    idx <- sub("^.*-", "", s$id)
+    pr <- NULL
+    if (!is.null(s$report)) {
+      r <- s$report
+      st_txt <- switch(r$status,
+        done = "\u2705 \u5B8C\u6210",
+        partial = "\u25D0 \u90E8\u5206\u5B8C\u6210",
+        "\u2715 \u5931\u8D25")
+      col <- switch(r$status, done = "#2e7d32", partial = "#e3a008", "#c62828")
+      pr <- list(n_calls = r$budget_used %||% 0, budget = r$budget %||% 0, tool = "")
+    } else if (!is.null(s$progress_file) && file.exists(s$progress_file)) {
+      pr <- .dairh_progress_read(s$progress_file)
+      if (is.null(pr)) pr <- list(n_calls = 0, budget = 0, tool = "")
+      st_txt <- "\u23F3 \u8FD0\u884C\u4E2D"
+      col <- "#1a6faa"
+    } else {
+      pr <- list(n_calls = 0, budget = 0, tool = "")
+      st_txt <- "\u2026 \u6392\u961F\u4E2D"
+      col <- "#888888"
+    }
+    tool_txt <- if (nzchar(as.character(pr$tool %||% ""))) {
+      paste0(" \u00B7 ", htmltools::htmlEscape(.dai_clip(as.character(pr$tool), 30)))
+    } else {
+      ""
+    }
+    steps_txt <- if (as.integer(pr$budget %||% 0L) > 0L) {
+      sprintf("%d/%d", as.integer(pr$n_calls %||% 0L), as.integer(pr$budget))
+    } else {
+      ""
+    }
+    sprintf(
+      "<div style='margin:1px 0;'>#%s <span style='color:%s;'>%s</span>%s<span class='text-muted'>%s</span></div>",
+      htmltools::htmlEscape(idx), col, st_txt, tool_txt, steps_txt
+    )
+  }, "")
+  paste0(
+    "<div class='dai-gate-card' data-gate-id='swarm-", delegation_id,
+    "' style='border:1px solid #7a9cc6;background:#eef4fb;border-radius:8px;",
+    "padding:6px 10px;margin:4px 0;font-size:13px;line-height:1.5;'>",
+    "<b>\u5E76\u884C\u59D4\u6D3E</b>\uFF08", length(subs), " \u4E2A\u5B50\u4EFB\u52A1\uFF09",
+    paste(rows, collapse = ""), "</div>"
+  )
+}
+
+# ---- swarm \u7B49\u5F85\u73AF\uFF080.11\uFF0C\u4EC5\u9762\u677F\uFF09----------------------------------------------
+# wait_direct \u7684\u591A\u8DEF\u7248\uFF1A\u4E3B\u7EBF\u7A0B\u963B\u585E\u73AF\uFF0C\u4E0D\u6CF5\u4EFB\u4F55\u4E8B\u4EF6\uFF08\u540C\u76F4\u8FDE\u67B6\u6784\u54F2\u5B66\uFF09\uFF1A
+#   - \u6BCF\u5B50\u8FDB\u5EA6/\u62A5\u544A\u8D70\u6587\u4EF6\uFF08progress / <id>.report.json\uFF09\uFF1B
+#   - \u5B50\u8FDB\u7A0B\u7684\u95E8\u8BF7\u6C42\u7531\u672C\u73AF\u626B\u63CF\u6CE8\u5361\uFF08\u5B50\u8FDB\u7A0B\u65E0 session \u6CE8\u4E0D\u4E86\uFF09\uFF0C
+#     \u70B9\u51FB\u4ECD\u8D70\u4E2D\u7EE7 fetch \u5199\u51B3\u5B9A\u6587\u4EF6\uFF0C\u5B50\u8FDB\u7A0B\u81EA\u5DF1\u7684\u7B49\u5F85\u6BB5\u7EAF\u8F6E\u8BE2\u6D88\u8D39\uFF1B
+#   - \u5361\u7247\u66F4\u65B0\u8D70 dairh-gate-replace\uFF08\u539F\u5730\u66FF\u6362\u4E0D\u5806\u53E0\uFF09\uFF1B
+#   - \u69FD\u4F4D\u8C03\u5EA6\uFF1A\u7A7A\u69FD\u5373\u542F\u52A8\u961F\u5217\u4E2D\u7684\u4E0B\u4E00\u4E2A\u5B50\u8FDB\u7A0B\uFF1B\u5899\u949F\u5230\u70B9 kill
+#     \u5269\u4F59\u5E76\u7531\u8C03\u5EA6\u5668\u5408\u6210 failed \u62A5\u544A\u3002
+.dairh_swarm_wait <- function(state, subs, slots, wall_s, handoff,
+                              delegation_id, cfg = dairh_config_get()) {
+  ui <- .dairh_harness_env$panel_gate_ui
+  gate_dir <- state$gate$dir
+  sw_send <- function(type, msg) {
+    if (!is.null(ui) && !is.null(ui$session)) {
+      tryCatch(ui$session$sendCustomMessage(type, msg), error = function(e) NULL)
+    }
+  }
+  t0 <- Sys.time()
+  deadline <- t0 + as.numeric(wall_s %||% 600)
+  last_probe <- NULL
+  last_card <- NULL
+  seen <- character(0)
+  queue <- seq_along(subs)
+  repeat {
+    now <- Sys.time()
+    # A) \u69FD\u4F4D\u63A8\u8FDB\uFF1A\u7A7A\u69FD\u542F\u52A8\u961F\u5217\u4E2D\u7684\u4E0B\u4E00\u4E2A
+    running <- sum(vapply(subs, function(s) {
+      !is.null(s$proc) && isTRUE(s$proc$is_alive())
+    }, TRUE))
+    to_launch <- .dairh_swarm_schedule(running, length(queue), slots)
+    for (k in seq_len(to_launch)) {
+      i <- queue[[1L]]
+      queue <- queue[-1L]
+      subs[[i]]$proc <- tryCatch(
+        .dairh_swarm_launch(subs[[i]], cfg, state, handoff),
+        error = function(e) NULL
+      )
+    }
+    # B) \u62A5\u544A\u6536\u96C6\uFF08\u5B50\u8FDB\u7A0B\u5199\u5B8C report.json \u5373\u7B97\u4EA4\u8D26\uFF09
+    for (i in seq_along(subs)) {
+      if (!is.null(subs[[i]]$report)) next
+      rep <- tryCatch(
+        .dairh_handoff_read(handoff, "report", subs[[i]]$id),
+        error = function(e) NULL
+      )
+      if (!is.null(rep)) subs[[i]]$report <- rep
+    }
+    if (all(vapply(subs, function(s) !is.null(s$report), TRUE))) break
+    # C) \u5899\u949F\uFF1A\u5230\u70B9 kill \u5269\u4F59\uFF08\u62A5\u544A\u7531\u8C03\u5EA6\u5668\u5408\u6210 failed\uFF09
+    if (as.numeric(difftime(now, t0, units = "secs")) >= deadline) {
+      for (s in subs) {
+        if (!is.null(s$proc)) {
+          tryCatch(s$proc$kill(), error = function(e) NULL)
+        }
+      }
+      break
+    }
+    # D) \u95E8\uFF1A\u626B\u5B50\u8BF7\u6C42\u6CE8\u5361\uFF1B\u5DF2\u51B3 \u2192 \u64A4\u5361 + always \u63D0\u5347\uFF1B\u4E2D\u7EE7\u63A2\u9488
+    if (!is.null(gate_dir) && nzchar(gate_dir)) {
+      allow <- character(0)
+      if (!is.null(ui) && !is.null(ui$allow_env)) {
+        allow <- ui$allow_env$allow %||% character(0)
+      }
+      sc <- tryCatch(.dairh_gate_scan(gate_dir, allow), error = function(e) NULL)
+      if (!is.null(sc)) {
+        new_ids <- setdiff(sc$ids, seen)
+        for (id in new_ids) {
+          it <- sc$items[[id]]
+          html <- .dairh_gate_panel_card(id, it$tool, it$agent, it$summary,
+            as.character((ui$relay_box$url %||% "") %||% ""),
+            brief = it$brief %||% "", detail = it$detail %||% "")
+          sw_send("dairh-gate-append", list(html = html))
+        }
+        seen <- c(seen, new_ids)
+        decided <- character(0)
+        for (id in seen) {
+          if (file.exists(file.path(gate_dir, paste0(id, ".decision")))) {
+            .dairh_gate_promote_always(ui, gate_dir, id)
+            sw_send("dairh-gate-clear", list(id = id))
+            decided <- c(decided, id)
+          }
+        }
+        seen <- setdiff(seen, decided)
+      }
+      if (is.null(last_probe) ||
+          as.numeric(difftime(now, last_probe, units = "secs")) >= 3) {
+        last_probe <- now
+        .dairh_gate_relay_ensure(ui, gate_dir)
+      }
+    }
+    # E) \u8FDB\u5EA6\u5361\uFF081s \u8282\u6D41\uFF0C\u539F\u5730\u66F4\u65B0\uFF09
+    if (is.null(last_card) ||
+        as.numeric(difftime(now, last_card, units = "secs")) >= 1) {
+      last_card <- now
+      sw_send("dairh-gate-replace", list(
+        id = paste0("swarm-", delegation_id),
+        html = .dairh_swarm_card_html(delegation_id, subs)
+      ))
+    }
+    Sys.sleep(0.5)
+  }
+  # \u6536\u5C3E\uFF1A\u64A4 swarm \u5361\uFF08\u672A\u4EA7\u51FA\u62A5\u544A\u7684\u5B50\u7531\u8C03\u5EA6\u5668\u5408\u6210 failed\uFF09
+  sw_send("dairh-gate-clear", list(id = paste0("swarm-", delegation_id)))
+  # \u5FC5\u987B\u663E\u5F0F\u8FD4\u56DE subs\uFF1A\u5217\u8868\u6309\u503C\u62F7\u8D1D\uFF0C\u73AF\u5185\u586B\u597D\u7684 proc/report
+  # \u4E0D\u4F1A\u81EA\u52A8\u5199\u56DE\u8C03\u7528\u65B9\u2014\u2014\u4E0D\u8FD4\u56DE\u7684\u8BDD\u8C03\u7528\u65B9\u62FF\u5230\u7684\u662F\u7A7A\u58F3\uFF0C
+  # \u5168\u90E8\u8D70\u201C0 \u6B65\u88AB\u7EC8\u6B62\u201D\u5151\u5E95\uFF08\u771F\u5B9E\u9762\u677F\u5B9E\u6D4B 2/2 \u590D\u73B0\uFF0C\u62F7\u8D1D\u8BED\u4E49
+  # \u7B2C\u4E09\u6B21\u546C\u4EBA\uFF1Arelay_box/allow_env \u4E4B\u540E\u7684\u540C\u6B3E\u5751\uFF09\u3002
+  subs
 }
 
 # ---- \u63A7\u5236\u53F0\u540E\u7AEF\uFF08\u7EC8\u7AEF\u63D0\u793A\uFF09------------------------------------------------
@@ -523,6 +866,15 @@
     return(dec)
   }
   if (identical(gate$mode, "panel")) {
+    # 0.11 \u4FEE\u590D\uFF1A\u4F1A\u8BDD\u7EA7\u653E\u884C\u540D\u5355\u5728 ask \u8DEF\u5F84\u6B64\u524D\u4ECE\u672A\u88AB\u67E5\u8BE2\u2014\u2014
+    # \u201C\u672C\u4F1A\u8BDD\u603B\u662F\u5141\u8BB8\u201D\u70B9 N \u6B21\u90FD\u50CF\u5141\u8BB8\u4E00\u6B21\uFF08\u63D0\u5347\u5199\u8FDB
+    # allow_env \u4F46\u4E3B\u7EBF\u7A0B\u8C03\u7528\u6CA1\u4EBA\u8BFB\uFF1B\u53EA\u6709 swarm \u5B50\u8BF7\u6C42\u7684\u626B
+    # \u63CF\u8DEF\u5F84\u5403\u5230\u540D\u5355\uFF09\u3002\u547D\u4E2D\u5373\u76F4\u63A5\u653E\u884C\uFF0C\u4E0D\u51FA\u5361\u3002
+    ui <- .dairh_harness_env$panel_gate_ui
+    if (!is.null(ui) && !is.null(ui$allow_env) &&
+        tool %in% (ui$allow_env$allow %||% character(0))) {
+      return("allow")
+    }
     return(.dairh_gate_panel_ask(tool, args, gate, agent))
   }
   .dairh_gate_cli_ask(tool, args, gate, agent)
@@ -578,7 +930,11 @@
       id = id,
       tool = as.character(info$tool),
       agent = as.character(info$agent %||% "main"),
-      summary = as.character(info$summary %||% "")
+      summary = as.character(info$summary %||% ""),
+      # 0.11 \uFF1A\u5361\u7247\u7626\u7248\u53EF\u89C1\u533A\u4E0E\u6298\u53E0\u5757\uFF08swarm \u6CE8\u5361\u7528\uFF1B\u65E7 request.json
+      # \u65E0\u8FD9\u4E24\u5B57\u6BB5\u65F6\u4E3A\u7A7A\uFF0C\u5361\u7247\u81EA\u52A8\u56DE\u843D summary\uFF09
+      brief = as.character(info$brief %||% ""),
+      detail = as.character(info$detail %||% "")
     )
   }
   list(ids = ids, items = items)

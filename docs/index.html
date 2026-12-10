@@ -31,7 +31,7 @@
 
     <a class="navbar-brand me-2" href="index.html">daiRH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.10.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.11.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -147,7 +147,7 @@
 <p>不想开面板？控制台里直接跑：</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">daiRH</span><span class="fu">::</span><span class="fu"><a href="reference/dairh_cli.html">dairh_cli</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<p>ASCII 大字启动横幅（带动画）→ <code>daiRH ❯</code> 提示符循环：任务直接敲，模型流式输出、 工具调用过程实时回显，每轮结束报”工具调用 N 步 / 预算”。 <code>/help</code> 看命令，<code>/clear</code> 开新会话，<code>/plan</code> <code>/build</code> 切换计划/构建模式（当场生效）， <code>/compact</code> 压缩上下文，<code>/tools</code> 列工具，<code>/changes</code> 看本会话文件变更账本，<code>/exit</code> 退出。 运行期间控制台被占用（同 gadget 模式）；硬预算/钩子/trace 与面板完全同一套 harness。</p>
+<p>ASCII 大字启动横幅（带动画）→ <code>daiRH ❯</code> 提示符循环：任务直接敲，模型流式输出、 工具调用过程实时回显，每轮结束报”工具调用 N 步 / 预算”。 <code>/help</code> 看命令，<code>/clear</code> 开新会话，<code>/plan</code> <code>/build</code> 切换计划/构建模式（当场生效）， <code>/compact</code> 压缩上下文，<code>/tools</code> 列工具，<code>/changes</code> 看本会话文件变更账本， <code>/model &lt;名&gt;</code> 切主模型、<code>/effort &lt;档&gt;</code> 切推理力度（0.11，均当场重建会话），<code>/exit</code> 退出。 运行期间控制台被占用（同 gadget 模式）；硬预算/钩子/trace 与面板完全同一套 harness。</p>
 </div>
 <div class="section level3">
 <h3 id="关闭助手运行模式说明">关闭助手（运行模式说明）<a class="anchor" aria-label="anchor" href="#%E5%85%B3%E9%97%AD%E5%8A%A9%E6%89%8B%E8%BF%90%E8%A1%8C%E6%A8%A1%E5%BC%8F%E8%AF%B4%E6%98%8E"></a>
@@ -240,7 +240,7 @@
 </tr>
 <tr>
 <td><code>mascot</code></td>
-<td>面板左侧吉祥物图（0.8；本地路径或 http(s) URL；留空 = 内置小机器人）。用第三方插画请保留作者署名并自行确认授权</td>
+<td>面板左侧吉祥物图（0.8；本地路径或 http(s) URL；留空 = 内置 DaiRH 娘）。用第三方插画请保留作者署名并自行确认授权</td>
 </tr>
 <tr>
 <td><code>project_brief</code></td>
@@ -289,6 +289,16 @@
 <tr>
 <td><code>subagent_max_steps</code></td>
 <td>子代理单轮硬步数（默认 8）</td>
+</tr>
+<tr>
+<td>
+<code>delegate_concurrency</code> / <code>delegate_wall_s</code>
+</td>
+<td>并行委派（0.11）：并发槽位（默认 2，本地模型吞吐会被并发摊薄）与单次 fan-out 墙钟上限（默认 600 秒，超时按 failed 收账）</td>
+</tr>
+<tr>
+<td><code>image_results</code></td>
+<td>图片进对话（0.11，默认开）：关 = 纯文本模型模式——show_plot 只回文本（给出文件路径），图片不进对话/存档；历史会话不做启动剥离（界面显示保留，模型侧可用手动工具清理）</td>
 </tr>
 <tr>
 <td><code>delegate_model</code></td>
@@ -363,12 +373,12 @@
 <div class="section level3">
 <h3 id="子代理委派delegate_task">子代理委派（delegate_task）<a class="anchor" aria-label="anchor" href="#%E5%AD%90%E4%BB%A3%E7%90%86%E5%A7%94%E6%B4%BEdelegate_task"></a>
 </h3>
-<p>独立子任务不用占用主对话：主 Agent 调 <code>delegate_task(task)</code>，一个全新的 Chat 带着同样的 工具集去跑（上下文隔离，子代理看不到主对话；深度锁 1 层防递归；独立硬预算 <code>subagent_max_steps</code>）。适合”跑一遍测试汇总失败项”“独立调研某个包的用法”这类跑腿活。 委派是同步的，期间面板不流式回显子过程。<code>delegate_model</code> 可让子代理走轻量模型 （留空 = 主模型；usage 日志的 model 字段自动跟随，省了多少对账即知）。 0.10 起子代理还能走<strong>另一家网关</strong>：<code>delegate_base_url</code> + <code>delegate_api_key_env</code> （+可选 <code>delegate_provider</code>）——主模型吃套餐、跑腿活甩便宜端点，各花各的账。</p>
+<p>独立子任务不用占用主对话：主 Agent 调 <code>delegate_task(task)</code>，一个全新的 Chat 带着同样的 工具集去跑（上下文隔离，子代理看不到主对话；深度锁 1 层防递归；独立硬预算 <code>subagent_max_steps</code>）。适合”跑一遍测试汇总失败项”“独立调研某个包的用法”这类跑腿活。 0.11 起 <code>delegate_task</code> 还收 <strong><code>tasks</code> 数组</strong>——一次声明多个独立子任务，面板模式下 <strong>每个子任务一个独立子进程并行跑</strong>：并发槽位 <code>delegate_concurrency</code>（默认 2）、 墙钟 <code>delegate_wall_s</code>（默认 600 秒）、聊天流下方进度卡实时显示每子的状态与步数， 干完以<strong>结构化报告</strong>（状态/步数/产物/结论）回主代理；控制台模式数组退化为串行。 <code>delegate_model</code> 可让子代理走轻量模型（留空 = 主模型；usage 日志的 model 字段 自动跟随，省了多少对账即知）。0.10 起子代理还能走<strong>另一家网关</strong>： <code>delegate_base_url</code> + <code>delegate_api_key_env</code>（+可选 <code>delegate_provider</code>）—— 主模型吃套餐、跑腿活甩便宜端点，各花各的账。</p>
 </div>
 <div class="section level3">
 <h3 id="变更前批准门010">变更前批准门（0.10）<a class="anchor" aria-label="anchor" href="#%E5%8F%98%E6%9B%B4%E5%89%8D%E6%89%B9%E5%87%86%E9%97%A8010"></a>
 </h3>
-<p>写文件/建文件/删文件/运行代码这四类”有副作用”的工具，可以在执行前<strong>等你点头</strong>： 设置里把「变更前批准门」切到”开”，Agent 每次发起这类调用时，聊天流下方会弹出 批准卡——卡片上显示改哪个文件/规模多大（路径 + 增删行数），附言框里可以给 Agent 留言，然后「允许一次 / 本会话总是允许 / 驳回并附言」。驳回的意见会原文送达模型 （<code>FAIL: …用户附言：…</code>），它按你的话调整方案，而不是机械重试。</p>
+<p>写文件/建文件/删文件/运行代码这四类”有副作用”的工具，可以在执行前<strong>等你点头</strong>： 设置里把「变更前批准门」切到”开”，Agent 每次发起这类调用时，聊天流下方会弹出 批准卡——卡片上显示改哪个文件/规模多大（0.11 起可见区只报<strong>文件名+增删行数</strong>， 实际变更内容/完整代码收进”查看变更”折叠块），附言框里可以给 Agent 留言，然后「允许一次 / 本会话总是允许 / 驳回并附言」。驳回的意见会原文送达模型 （<code>FAIL: …用户附言：…</code>），它按你的话调整方案，而不是机械重试。“本会话总是允许” 按<strong>工具</strong>记：点一次后该类工具本会话内不再出卡（重开面板重置）。</p>
 <ul>
 <li>超时自动拒绝（<code>confirm_timeout</code> 默认 120 秒，向安全侧失败）；决定全部记入 trace</li>
 <li>受门工具清单可配（<code>confirm_tools</code>，可含自定义工具）；批准门随委派继承</li>
@@ -379,7 +389,12 @@
 <div class="section level3">
 <h3 id="变更账本010">变更账本（0.10）<a class="anchor" aria-label="anchor" href="#%E5%8F%98%E6%9B%B4%E8%B4%A6%E6%9C%AC010"></a>
 </h3>
-<p>“AI 到底改了什么”不用翻聊天记录：create/edit/delete 成功后自动记入会话账本， 标题栏「变更 N」徽章实时计数，点开逐条看<strong>时间 / 工具 / 路径 / 增删行数 / diff 片段</strong>； CLI 用 <code>/changes</code> 看同一本账。账本是会话级文件，随面板关闭消失（变更内容本身 都在聊天历史与 trace 里可追溯）。 0.10 起子代理还能走<strong>另一家网关</strong>：<code>delegate_base_url</code> + <code>delegate_api_key_env</code> （+可选 <code>delegate_provider</code>）——主模型吃套餐、跑腿活甩便宜端点，各花各的账。</p>
+<p>“AI 到底改了什么”不用翻聊天记录：create/edit/delete 成功后自动记入会话账本， 标题栏「变更 N」徽章实时计数，点开逐条看<strong>时间 / 工具 / 路径 / 增删行数 / diff 片段</strong>； CLI 用 <code>/changes</code> 看同一本账。账本是会话级文件，随面板关闭消失（变更内容本身 都在聊天历史与 trace 里可追溯）。0.11 起子代理的变更<strong>按子分账</strong>（每子独立 JSONL，徽章与弹窗合并计数并标注”子代理分账”）。</p>
+</div>
+<div class="section level3">
+<h3 id="无视觉模型image_results011">无视觉模型（image_results，0.11）<a class="anchor" aria-label="anchor" href="#%E6%97%A0%E8%A7%86%E8%A7%89%E6%A8%A1%E5%9E%8Bimage_results011"></a>
+</h3>
+<p>本地部署的纯文本模型（不带视觉）也能用全套绘图流：设置里关掉「图片进对话」后， <code>show_plot</code> 只回<strong>文本</strong>（给出图片文件路径），图片不再注入对话/存档——带图请求 会被这类端点以 400 拒绝，而且带图回合会进会话存档、重开面板重放时反复触发。 绘图代码本身由 run_r_code 子进程执行：子进程已预配 <strong>cairo 型 raster 设备</strong> （嵌套 callr 链里 Windows GDI 设备没有显示环境起不来），并带目标目录预检与 res/units 单位陷阱的修正指引。<strong>历史会话不做启动剥离</strong>（多模态会话的图片属于 模型上下文，界面抽屉里的图照常显示）；需要清理时可用手动工具 <code>.dairh_history_strip_images()</code>，写前自动备份。</p>
 </div>
 <div class="section level3">
 <h3 id="计划构建模式热切换">计划/构建模式（热切换）<a class="anchor" aria-label="anchor" href="#%E8%AE%A1%E5%88%92%E6%9E%84%E5%BB%BA%E6%A8%A1%E5%BC%8F%E7%83%AD%E5%88%87%E6%8D%A2"></a>

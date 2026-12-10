@@ -83,18 +83,19 @@ CLI（[`dairh_cli()`](https://gisersqdai.top/daiRH/reference/dairh_cli.md)）。
 |----|----|
 | `R/config.R` | 配置读写/预设表（`DAI_LLM_PRESETS`）/coerce 模板（0.9 加 `compact_hint`/`title_model`；0.10 加 `confirm`/`confirm_timeout`/`confirm_tools` 与 delegate\_*/title\_* 跨网关六字段） |
 | `R/client.R` | provider→ellmer 客户端、模型列表、opencode 会话头（0.9 地板 ellmer ≥ 0.5.1：思考强度单通道 params，api_args 旁路已撤）；0.10 起 `.dairh_aux_cfg` 解析跨网关轻量接入面（delegate/title），usage 挂点带 `base_url` |
-| `R/gate.R` | 批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（mirai worker ⇄ Shiny 主线程），CLI 走终端 y/n，`gate$ask_fn` 可注入自定义后端；超时自动拒绝（向安全侧失败） |
+| `R/gate.R` | 批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（mirai worker ⇄ Shiny 主线程），CLI 走终端 y/n，`gate$ask_fn` 可注入自定义后端；超时自动拒绝（向安全侧失败）。卡片可见区只显文件名+行数，变更内容/完整代码进原生 `<details>` 折叠块（0.11，`_brief`/`_detail`）；决策中继子进程由等待段 3s 探针保活（死亡即重启换卡，句柄存 `relay_box` 环境） |
 | `R/harness.R` | 注册表、钩子（拦截/参数改写）、硬预算、trace 写入（harness 核心）；0.10 起工具统一通道在钩子后、执行前挂批准门（trace 记 `gate` 字段） |
-| `R/tools_agent.R` | 内置工具（含 `.dai_path_guard` 路径限制闸；名单与 harness.R 的 `.dairh_builtin_tools()` 保持同步） |
+| `R/tools_agent.R` | 内置工具（含 `.dai_path_guard` 路径限制闸；名单与 harness.R 的 `.dairh_builtin_tools()` 保持同步）；run_r_code 子进程带图形预配（`.dairh_graphics_prelude`：cairo 可用时给求值环境掩码默认 `type="cairo"` 的 png/jpeg/bmp/tiff——嵌套 callr 链里 GDI 设备无显示环境起不来，实测主会话正常而子进程 unable to start png() device；capabilities 在 base 不在 grDevices，写 `grDevices::capabilities` 会静默废掉整个掩码）；show_plot 尊重 image_results 无视觉开关 |
 | `R/agent.R` | 系统提示词、[`dairh_new_agent()`](https://gisersqdai.top/daiRH/reference/dairh_new_agent.md) 组装 |
 | `R/mode.R` | 计划/构建模式：`.dairh_set_mode()` 热切换核心（复用同一 state env 重建工具集 + `set_system_prompt`/`set_tools` 原地换，trace 记 `mode` 事件）；`.dairh_plan_dropped_tools` 是计划模式物理裁剪清单 |
-| `R/subagent.R` | 子代理委派（delegate_task：独立 Chat、深度锁 1 层、独立预算；0.7 起 `cfg$delegate_model` 可指定子代理模型；0.10 起批准门随委派继承 + delegate\_\* 跨网关接入面） |
+| `R/handoff.R` | 结构化交接协议（0.11）：task book（主→子）与 report（子→主）双 schema、progress 进度文件（每子一个，工具每步覆写）、handoff 目录读写、changes 分账 glob/计数（徽章/弹窗合并用） |
+| `R/subagent.R` | 子代理委派：单任务薄壳（行为同 0.7）+ `delegate_one` 核心 + tasks 数组调度器（面板\>1 件走 swarm——每子一 callr 进程、并发 `delegate_concurrency`、墙钟 `delegate_wall_s`；控制台串行）+ `dairh_delegate_child_main` 子进程入口（结果走文件）；深度锁 1 层、独立预算、0.10 起批准门随委派继承 + delegate\_\* 跨网关接入面 |
 | `R/skills.R` | 技能库（约定目录 + read_skill 工具的渐进加载） |
 | `R/compact.R` | 上下文压缩核心（transcript 渲染 / 主模型一次性摘要 / set_turns 重水合 / 预算重置；面板按钮与 CLI /compact 共用） |
 | `R/usage.R` | token 用量日志（[`dairh_client()`](https://gisersqdai.top/daiRH/reference/dairh_client.md) 构造时经 `on_request_start`/`on_request_end` 回调对单漏斗挂点；0.7 起行内含 `duration_s`/`tok_per_s`，并把 rate env 挂 `attr(client,".dairh_rate")` 供面板显示 tok/s；0.9 起行内可选 `reasoning_tokens`——从 `turn@json` 原始响应取明细，未上报时整字段省略——另有 `.dairh_ctx_hot` 压缩提示阈值门；`DAIRH_USAGE_LOG=0` 旁路；测试用 `options(daiRH.usage_dir=)` 换目录） |
 | `R/context.R` | RStudio 编辑器上下文/主会话桥；0.8 项目概览（`.dairh_project_brief`：git 快照 system2 / 目录树两层 / 工作区摘要桥接优先，逐项静默降级，进系统提示 `## 项目概览`） |
 | `R/background.R` | 后台模式：callr 面板子进程、能力桥、孤儿回收 |
-| `R/app_shiny.R` | 面板 UI/CSS/设置 modal；shinychat 接线（chat_ui/chat_server） |
+| `R/app_shiny.R` | 面板 UI/CSS/设置 modal；shinychat 接线（chat_ui/chat_server）；0.11 起 gate JS 三 handler（append/clear/replace 原地更新）、`panel_gate_ui` 无条件注册 + 中继惰性启动、变更徽章/弹窗按 token 前缀 glob 合并主账本与子分账、设置页 delegate_concurrency/delegate_wall_s |
 | `R/cli.R` | 控制台 CLI（readline 循环 + ellmer 流式回显） |
 | `scripts/` | 维护工具（ascii_escape / fix_rd），已 .Rbuildignore |
 | `_pkgdown.yml` + `docs/` | 站点配置与产物（docs 提交进 main） |
@@ -225,6 +226,32 @@ numeric(3)，`completion_tokens_details$reasoning_tokens` 这类
 在已安装的包里返回空，函数静默退化成无 Logo（无头验证走 load_all
 源码目录，测不出这层）。运行时资源双备份：`man/figures/`（源码位置，load_all
 可见）+ `inst/figures/`（硬拷贝，安装树一定在），查找函数两条路径都试。
+
+**批准门中继暗坑（0.10.0 实测，2026-12
+追修）**：面板批准卡按钮走独立中继子进程 （callr::r_bg + httpuv
+随机端口），三处静默失效叠加起来就是”对话几轮后点允许没 反应、120s
+自动拒”：① 中继硬寿命 30 分钟且**无人重启**——过期后所有卡片的 fetch
+指向死端口，门整体静默 timeout（真实会话 trace 两轮实锤）；② 等待段的
+healing 只在 URL 为空时重读 `relay-url.txt`——URL
+一旦发布就永不刷新，改地址/ 重启后卡片不会跟着换；③ `.always` 标记晚于
+`.decision` 落盘，0.15s 轮询恰好 读到决定却没看到标记 →
+“本会话总是允许”静默丢提升、下一轮同工具再弹卡。
+修复口径：中继句柄必须存**环境**（`relay_box`，list
+拷贝语义会把就地替换丢在 本地帧、下次 ask 又拿到旧死句柄）；等待段每 3s
+探针（`ensure`：`is_alive` 检查 → callr 重启 → 子进程重写 relay-url.txt
+→ URL 变了才换卡，重启阻塞 ~20s 从超 时预算里扣）；`.always`
+先于决定落盘；门目录被撤（onStop）中继自查退出 + 寿命 兜底 240
+分钟。规矩：**跨进程握手的每一端都要有”对面死了怎么办”的答案**， trace
+里 gate=timeout 连续出现就是中继侧失联的第一症状。
+
+**列表按值拷贝第三咬（0.11 面板实测 2/2 复现）**：swarm 等待环在函数内给
+subs 填 proc/report，R 列表按值传参——调用方手里的还是空壳，收账全部落进
+“0 步被终止”兜底，而子进程其实干完了活（文件已写、子分账已落）。单任务
+路径无此坑、子进程级 E2E
+又绕过了编排器，所以测试没拦住，直到真面板实测。
+规矩：①函数内变异的集合要么放环境（`relay_box`/`allow_env` 模式）要么
+**显式 return 并由调用方接住**（swarm_wait 走的这条）；②每个编排环必须
+有**编排层** E2E（mock 子进程 + 真编排器），只测子进程不算数。
 
 ## 发布清单
 

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="index.html">daiRH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.10.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.11.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -78,17 +78,19 @@
 <td>provider→ellmer 客户端、模型列表、opencode 会话头（0.9 地板 ellmer ≥ 0.5.1：思考强度单通道 params，api_args 旁路已撤）；0.10 起 <code>.dairh_aux_cfg</code> 解析跨网关轻量接入面（delegate/title），usage 挂点带 <code>base_url</code>
 </td>
 </tr><tr><td><code>R/gate.R</code></td>
-<td>批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（mirai worker ⇄ Shiny 主线程），CLI 走终端 y/n，<code>gate$ask_fn</code> 可注入自定义后端；超时自动拒绝（向安全侧失败）</td>
+<td>批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（mirai worker ⇄ Shiny 主线程），CLI 走终端 y/n，<code>gate$ask_fn</code> 可注入自定义后端；超时自动拒绝（向安全侧失败）。卡片可见区只显文件名+行数，变更内容/完整代码进原生 <code>&lt;details&gt;</code> 折叠块（0.11，<code>_brief</code>/<code>_detail</code>）；决策中继子进程由等待段 3s 探针保活（死亡即重启换卡，句柄存 <code>relay_box</code> 环境）</td>
 </tr><tr><td><code>R/harness.R</code></td>
 <td>注册表、钩子（拦截/参数改写）、硬预算、trace 写入（harness 核心）；0.10 起工具统一通道在钩子后、执行前挂批准门（trace 记 <code>gate</code> 字段）</td>
 </tr><tr><td><code>R/tools_agent.R</code></td>
-<td>内置工具（含 <code>.dai_path_guard</code> 路径限制闸；名单与 harness.R 的 <code>.dairh_builtin_tools()</code> 保持同步）</td>
+<td>内置工具（含 <code>.dai_path_guard</code> 路径限制闸；名单与 harness.R 的 <code>.dairh_builtin_tools()</code> 保持同步）；run_r_code 子进程带图形预配（<code>.dairh_graphics_prelude</code>：cairo 可用时给求值环境掩码默认 <code>type="cairo"</code> 的 png/jpeg/bmp/tiff——嵌套 callr 链里 GDI 设备无显示环境起不来，实测主会话正常而子进程 unable to start png() device；capabilities 在 base 不在 grDevices，写 <code>grDevices::capabilities</code> 会静默废掉整个掩码）；show_plot 尊重 image_results 无视觉开关</td>
 </tr><tr><td><code>R/agent.R</code></td>
 <td>系统提示词、<code><a href="reference/dairh_new_agent.html">dairh_new_agent()</a></code> 组装</td>
 </tr><tr><td><code>R/mode.R</code></td>
 <td>计划/构建模式：<code>.dairh_set_mode()</code> 热切换核心（复用同一 state env 重建工具集 + <code>set_system_prompt</code>/<code>set_tools</code> 原地换，trace 记 <code>mode</code> 事件）；<code>.dairh_plan_dropped_tools</code> 是计划模式物理裁剪清单</td>
+</tr><tr><td><code>R/handoff.R</code></td>
+<td>结构化交接协议（0.11）：task book（主→子）与 report（子→主）双 schema、progress 进度文件（每子一个，工具每步覆写）、handoff 目录读写、changes 分账 glob/计数（徽章/弹窗合并用）</td>
 </tr><tr><td><code>R/subagent.R</code></td>
-<td>子代理委派（delegate_task：独立 Chat、深度锁 1 层、独立预算；0.7 起 <code>cfg$delegate_model</code> 可指定子代理模型；0.10 起批准门随委派继承 + delegate_* 跨网关接入面）</td>
+<td>子代理委派：单任务薄壳（行为同 0.7）+ <code>delegate_one</code> 核心 + tasks 数组调度器（面板&gt;1 件走 swarm——每子一 callr 进程、并发 <code>delegate_concurrency</code>、墙钟 <code>delegate_wall_s</code>；控制台串行）+ <code>dairh_delegate_child_main</code> 子进程入口（结果走文件）；深度锁 1 层、独立预算、0.10 起批准门随委派继承 + delegate_* 跨网关接入面</td>
 </tr><tr><td><code>R/skills.R</code></td>
 <td>技能库（约定目录 + read_skill 工具的渐进加载）</td>
 </tr><tr><td><code>R/compact.R</code></td>
@@ -100,7 +102,7 @@
 </tr><tr><td><code>R/background.R</code></td>
 <td>后台模式：callr 面板子进程、能力桥、孤儿回收</td>
 </tr><tr><td><code>R/app_shiny.R</code></td>
-<td>面板 UI/CSS/设置 modal；shinychat 接线（chat_ui/chat_server）</td>
+<td>面板 UI/CSS/设置 modal；shinychat 接线（chat_ui/chat_server）；0.11 起 gate JS 三 handler（append/clear/replace 原地更新）、<code>panel_gate_ui</code> 无条件注册 + 中继惰性启动、变更徽章/弹窗按 token 前缀 glob 合并主账本与子分账、设置页 delegate_concurrency/delegate_wall_s</td>
 </tr><tr><td><code>R/cli.R</code></td>
 <td>控制台 CLI（readline 循环 + ellmer 流式回显）</td>
 </tr><tr><td><code>scripts/</code></td>
@@ -170,6 +172,8 @@
 <p><strong>ellmer 避坑（0.7 实测）</strong>：<code>chat_openai_compatible</code> 的 params 白名单不认 <code>reasoning_effort</code>——请求时警告 <code>Ignoring unsupported parameters</code> 并静默丢弃 （<code>chat_openai</code>/<code>chat_ollama</code> 才原生支持，见 ellmer NEWS #940/#720）。要下发它 走 <code>api_args</code>（直进请求体顶层）。规矩：凡是”params 里塞了字段却像没生效”， 先看面板子进程 stderr 再怀疑网关。 （0.5.1 起上游已修。<strong>0.9 已落地简化</strong>：地板升 ellmer ≥ 0.5.1，<code>reasoning_effort</code> 回归 params 单通道、api_args 旁路撤销，本地假网关复测请求体顶层可见—— “是否受支持”永远以”当前 provider 拼出的请求体”为准，这条探针法保留备用。）</p>
 <p><strong><a href="mailto:turn@json" class="email">turn@json</a> 是现成的原始响应通道（0.9 探明）</strong>：<code>AssistantTurn</code> 构造时 <code>value_turn()</code> 把整个响应体挂在 <code>turn@json</code>（<code>class_list</code> 槽位），<code>on_request_end</code> 回调手里的 turn 直接可读——流式请求拿到的是合并后的最终 chunk。归一化的 <code>turn@tokens</code> 是 numeric(3)，<code>completion_tokens_details$reasoning_tokens</code> 这类 明细在归一化处被丢；generic <code>value_reasoning_tokens</code> 只有 Responses API 的 provider 实现了它、且仅 otel 遥测路径消费——要明细走 <code>turn@json</code> 自取， 不要碰 provider 层；只挑需要的字段，整个响应体不落盘。</p>
 <p><strong>安装树坑（实测）</strong>：R 装包时不会把 <code>man/</code> 拷进安装树——<code>system.file("man","figures","logo.png")</code> 在已安装的包里返回空，函数静默退化成无 Logo（无头验证走 load_all 源码目录，测不出这层）。运行时资源双备份：<code>man/figures/</code>（源码位置，load_all 可见）+ <code>inst/figures/</code>（硬拷贝，安装树一定在），查找函数两条路径都试。</p>
+<p><strong>批准门中继暗坑（0.10.0 实测，2026-12 追修）</strong>：面板批准卡按钮走独立中继子进程 （callr::r_bg + httpuv 随机端口），三处静默失效叠加起来就是”对话几轮后点允许没 反应、120s 自动拒”：① 中继硬寿命 30 分钟且<strong>无人重启</strong>——过期后所有卡片的 fetch 指向死端口，门整体静默 timeout（真实会话 trace 两轮实锤）；② 等待段的 healing 只在 URL 为空时重读 <code>relay-url.txt</code>——URL 一旦发布就永不刷新，改地址/ 重启后卡片不会跟着换；③ <code>.always</code> 标记晚于 <code>.decision</code> 落盘，0.15s 轮询恰好 读到决定却没看到标记 → “本会话总是允许”静默丢提升、下一轮同工具再弹卡。 修复口径：中继句柄必须存<strong>环境</strong>（<code>relay_box</code>，list 拷贝语义会把就地替换丢在 本地帧、下次 ask 又拿到旧死句柄）；等待段每 3s 探针（<code>ensure</code>：<code>is_alive</code> 检查 → callr 重启 → 子进程重写 relay-url.txt → URL 变了才换卡，重启阻塞 ~20s 从超 时预算里扣）；<code>.always</code> 先于决定落盘；门目录被撤（onStop）中继自查退出 + 寿命 兜底 240 分钟。规矩：<strong>跨进程握手的每一端都要有”对面死了怎么办”的答案</strong>， trace 里 gate=timeout 连续出现就是中继侧失联的第一症状。</p>
+<p><strong>列表按值拷贝第三咬（0.11 面板实测 2/2 复现）</strong>：swarm 等待环在函数内给 subs 填 proc/report，R 列表按值传参——调用方手里的还是空壳，收账全部落进 “0 步被终止”兜底，而子进程其实干完了活（文件已写、子分账已落）。单任务 路径无此坑、子进程级 E2E 又绕过了编排器，所以测试没拦住，直到真面板实测。 规矩：①函数内变异的集合要么放环境（<code>relay_box</code>/<code>allow_env</code> 模式）要么 <strong>显式 return 并由调用方接住</strong>（swarm_wait 走的这条）；②每个编排环必须 有<strong>编排层</strong> E2E（mock 子进程 + 真编排器），只测子进程不算数。</p>
 </div>
 <div class="section level2">
 <h2 id="发布清单">发布清单<a class="anchor" aria-label="anchor" href="#%E5%8F%91%E5%B8%83%E6%B8%85%E5%8D%95"></a></h2>

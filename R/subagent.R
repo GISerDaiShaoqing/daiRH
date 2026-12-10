@@ -3,8 +3,11 @@
 #   - \u4E0A\u4E0B\u6587\u9694\u79BB\uFF1A\u5B50\u4EE3\u7406\u53EA\u770B\u5230\u4EFB\u52A1\u63CF\u8FF0\uFF0C\u770B\u4E0D\u5230\u4E3B\u5BF9\u8BDD\uFF08\u4FDD\u62A4\u4E3B\u4E0A\u4E0B\u6587\u7A97\u53E3\uFF09
 #   - \u5DE5\u5177\u96C6\u540C\u4E3B\u4F53\u4F46\u6392\u9664 delegate_task \u81EA\u8EAB\uFF08\u6DF1\u5EA6\u9501 1 \u5C42\uFF0C\u9632\u9012\u5F52\uFF09
 #   - \u72EC\u7ACB\u786C\u9884\u7B97\uFF08cfg$subagent_max_steps\uFF09\uFF1B\u7236\u7EA7\u5929\u7136\u6D88\u8017 1 \u6B65\uFF08\u5305\u88C5\u5668\u81EA\u589E\uFF09
-#   - \u540C\u6B65\u6267\u884C\uFF1A\u59D4\u6D3E\u671F\u95F4\u9762\u677F\u4E0D\u6D41\u5F0F\u56DE\u663E\u5B50\u8FC7\u7A0B\uFF08\u5DF2\u77E5\u8FB9\u754C\uFF0C\u6587\u6863\u8BF4\u660E\uFF09
-# v1 \u7EA6\u675F\uFF1A\u4E0D\u652F\u6301\u5E76\u53D1\u59D4\u6D3E\uFF1B0.7 \u8D77\u5B50\u4EE3\u7406\u6A21\u578B\u53EF\u7528 cfg$delegate_model \u6307\u5B9A\uFF08\u7559\u7A7A\u6CBF\u7528\u4E3B\u914D\u7F6E\uFF09\u3002
+# 0.11 \u8D77\uFF1A\u5355\u4EFB\u52A1\u540C\u8FDB\u7A0B\u540C\u6B65\uFF08\u5FEB\u8DEF\u5F84\uFF0C\u884C\u4E3A\u4E0D\u53D8\uFF09\uFF1Btasks \u6570\u7EC4\u8D70\u5E76\u884C\u59D4\u6D3E
+# \uFF08swarm\uFF0C\u4EC5\u9762\u677F\u6A21\u5F0F\uFF1A\u6BCF\u5B50\u4E00 callr \u8FDB\u7A0B + \u591A\u8DEF\u7B49\u5F85\u73AF\uFF0C\u89C1 gate.R\uFF09\uFF1B
+# \u63A7\u5236\u53F0\u6A21\u5F0F\u6570\u7EC4\u9000\u5316\u4E3A\u4E32\u884C\u9010\u4E2A\u6267\u884C\u3002\u4EA4\u63A5\u7ED3\u6784\u5316\uFF08task book / report\uFF09
+# \u89C1 handoff.R\uFF1A\u5DE5\u5355\u7531\u4E3B\u4EE3\u7406\u586B\u3001\u62A5\u544A\u7531 harness \u7EC4\u88C5\uFF08\u5B50\u4E0D\u9700\u8F93\u51FA JSON\uFF09\u3002
+# 0.7 \u8D77\u5B50\u4EE3\u7406\u6A21\u578B\u53EF\u7528 cfg$delegate_model \u6307\u5B9A\uFF08\u7559\u7A7A\u6CBF\u7528\u4E3B\u914D\u7F6E\uFF09\u3002
 
 # \u5B50\u4EE3\u7406\u7CFB\u7EDF\u63D0\u793A\u8BCD\uFF1A\u6BD4\u4E3B\u4F53\u77ED\u5F97\u591A\uFF0C\u5F3A\u8C03\u81EA\u4E3B\u5B8C\u6210 + \u76F4\u63A5\u8F93\u51FA\u7ED3\u679C
 .dairh_subagent_prompt <- function(cfg = dairh_config_get()) {
@@ -22,8 +25,82 @@
   ), collapse = "\n")
 }
 
-# delegate_task \u5DE5\u5177\u4F53\uFF1A\u8D77\u5B50 Chat \u2192 \u6CE8\u518C\u6392\u9664\u81EA\u8EAB\u7684\u5DE5\u5177\u96C6 \u2192 \u540C\u6B65\u8DD1\u5B8C \u2192 \u6C47\u62A5\u3002
-# \u8FD4\u56DE\u5B57\u7B26\u4E32\u7ED9\u4E3B\u6A21\u578B\uFF1B\u59D4\u6D3E\u8D77\u6B62\u5404\u5199\u4E00\u6761 trace\uFF08type=delegate\uFF09\u3002
+# \u6574\u6570\u9885\u4F4D\uFF08subagent_max_steps / delegate_concurrency / delegate_wall_s \u5171\u7528\u60EF\u6CD5\uFF09\u3002
+.dairh_swarm_int <- function(v, default, min = 1L) {
+  x <- suppressWarnings(as.integer(v %||% default))
+  if (length(x) != 1L || is.na(x) || x < min) x <- as.integer(default)
+  x
+}
+
+# tasks \u6570\u7EC4\u5F52\u4E00\u5316\uFF1A\u6BCF\u5143\u7D20\u53D6 objective\uFF08\u7A7A\u5219\u4E22\u5F03\uFF09+ \u4E09\u4E2A\u53EF\u9009\u5B57\u6BB5\u3002
+.dairh_swarm_tasks_normalize <- function(tasks) {
+  if (is.null(tasks) || length(tasks) == 0L) return(list())
+  els <- if (is.data.frame(tasks)) {
+    lapply(seq_len(nrow(tasks)), function(i) as.list(tasks[i, ]))
+  } else if (is.list(tasks)) tasks
+  else return(list())
+  out <- list()
+  for (el in els) {
+    if (is.null(el)) next
+    el <- as.list(el)
+    obj <- trimws(paste(as.character(el$objective %||% ""), collapse = "\n"))
+    if (!nzchar(obj)) next
+    out <- c(out, list(list(
+      objective = obj,
+      context = trimws(paste(as.character(el$context %||% ""), collapse = "\n")),
+      constraints = trimws(paste(as.character(el$constraints %||% ""), collapse = "\n")),
+      deliverable = trimws(paste(as.character(el$deliverable %||% ""), collapse = "\n"))
+    )))
+  }
+  out
+}
+
+# ---- \u5355\u4EFB\u52A1\u6838\u5FC3\uFF08\u88AB\u4E09\u6761\u8DEF\u5F84\u5171\u7528\uFF09----------------------------------------
+# \u8D77\u5B50 Chat \u2192 \u6CE8\u518C\u6392\u9664\u81EA\u8EAB\u7684\u5DE5\u5177\u96C6 \u2192 \u8DD1\u5B8C \u2192 \u7EC4\u88C5 report\u3002
+# trace \u884C\uFF08type=delegate\uFF09\u7531\u8C03\u7528\u65B9\u5199\uFF08\u7236\u65F6\u95F4\u7EBF\uFF09\uFF1B\u672C\u51FD\u6570\u4E0D\u5199\u3002
+# changes_files/since\uFF1Aartifacts \u53EA\u53D6\u672C\u6B21\u6267\u884C\u7A97\u53E3\u7684\u65B0\u589E\u8D26\u672C\u6761\u76EE\u3002
+.dairh_delegate_one <- function(tb, cfg = dairh_config_get(), state = NULL,
+                                changes_files = character(0), since = 0L,
+                                progress_file = NULL) {
+  steps <- .dairh_swarm_int(cfg$subagent_max_steps, 8L)
+  sub_state <- .dairh_new_state(cfg)
+  sub_state$budget <- steps
+  sub_state$tag <- "sub"
+  # 0.10 \u6279\u51C6\u95E8/\u8D26\u672C/trace \u968F\u59D4\u6D3E\u7EE7\u627F\uFF08\u4EC5\u540C\u8FDB\u7A0B\u8DEF\u5F84\uFF1Bswarm \u5B50\u8FDB\u7A0B\u91CC
+  # gate \u7531 child_main \u76F4\u63A5\u6302\uFF0Ctrace_file \u7559\u7A7A\u8BA9\u5B50\u8FDB\u7A0B\u81EA\u5EFA\u3010pid \u540E\u7F00\u5929\u7136\u5206\u6587\u4EF6\u3011\uFF09
+  if (!is.null(state) && !is.null(state$gate)) sub_state$gate <- state$gate
+  if (length(changes_files)) sub_state$changes_file <- changes_files[[1]]
+  if (!is.null(progress_file)) sub_state$progress_file <- progress_file
+  if (!is.null(state) && !is.null(state$trace_file)) {
+    sub_state$trace_file <- state$trace_file
+  }
+  tools <- dairh_agent_tools(cfg, state = sub_state, exclude = "delegate_task")
+
+  t0 <- Sys.time()
+  res <- tryCatch({
+    # 0.7 delegate_model + 0.10 \u8DE8\u7F51\u5173\uFF1A\u5B50\u4EE3\u7406\u8F7B\u91CF\u6A21\u578B/\u7B2C\u4E8C\u5957\u63A5\u5165\u9762\u3002
+    sub_cfg <- cfg
+    dm <- suppressWarnings(trimws(as.character(cfg$delegate_model %||% ""))[[1]])
+    if (length(dm) == 1L && !is.na(dm) && nzchar(dm)) sub_cfg$model <- dm
+    sub_cfg <- .dairh_aux_cfg(sub_cfg, "delegate")
+    sub_client <- dairh_client(sub_cfg, system_prompt = .dairh_subagent_prompt(cfg))
+    for (nm in names(tools)) sub_client$register_tool(tools[[nm]])
+    sub_state$client <- sub_client
+    res_text <- sub_client$chat(.dairh_taskbook_format(tb))
+    paste(as.character(res_text), collapse = "\n")
+  }, error = function(e) paste0("FAIL: \u5B50\u4EE3\u7406\u6267\u884C\u5931\u8D25\uFF1A", conditionMessage(e)))
+  dur <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
+  .dairh_report_new(tb$id,
+    status = if (is.character(res) && startsWith(res, "FAIL")) "failed"
+      else if (sub_state$n_calls >= steps) "partial" else "done",
+    findings = res,
+    artifacts = .dairh_artifacts_from_changes(changes_files, since = since),
+    budget_used = sub_state$n_calls, budget = steps, duration_s = dur
+  )
+}
+
+# ---- delegate_task \u8584\u58F3\uFF08\u5355\u4EFB\u52A1\u5FEB\u8DEF\u5F84\uFF0C\u884C\u4E3A\u4E0E 0.7 \u8D77\u5B8C\u5168\u4E00\u81F4\uFF09--------------
+# \u5DE5\u5355/\u62A5\u544A\u843D handoff \u76EE\u5F55\u4F9B\u5BA1\u8BA1\uFF1B\u8FD4\u56DE\u4E32\u4FDD\u6301\u65E7\u683C\u5F0F\uFF08\u73B0\u6709\u6D4B\u8BD5\u4E0D\u52A8\uFF09\u3002
 .dairh_delegate_task <- function(task, cfg = dairh_config_get(), state = NULL) {
   task <- paste(as.character(task), collapse = "\n")
   if (!nzchar(trimws(task))) return("FAIL: task \u4E0D\u80FD\u4E3A\u7A7A\u3002")
@@ -31,20 +108,13 @@
   if (!is.null(state) && identical(state$tag, "sub")) {
     return("FAIL: \u5B50\u4EE3\u7406\u4E0D\u80FD\u518D\u59D4\u6D3E\u5B50\u4EE3\u7406\uFF08\u4EC5\u652F\u6301\u4E00\u5C42\uFF09\u3002")
   }
-  steps <- suppressWarnings(as.integer(cfg$subagent_max_steps %||% 8L))
-  if (length(steps) != 1L || is.na(steps) || steps < 1L) steps <- 8L
-
-  sub_state <- .dairh_new_state(cfg)
-  sub_state$budget <- steps
-  sub_state$tag <- "sub"
-  # 0.10 \u6279\u51C6\u95E8\u968F\u59D4\u6D3E\u7EE7\u627F\uFF1A\u5B50\u4EE3\u7406\u7684\u53D8\u66F4\u7C7B\u8C03\u7528\u540C\u6837\u7B49\u6279\u51C6
-  # \uFF08\u9762\u677F\u6A21\u4E0B\u7ECF\u540C\u4E00\u6587\u4EF6\u901A\u9053\u51FA\u5361\uFF0C\u6807\u6CE8\u5B50\u4EE3\u7406\uFF1B\u7236\u672A\u542F\u7528\u5219\u4FDD\u6301 NULL\uFF09\u3002
-  if (!is.null(state) && !is.null(state$gate)) sub_state$gate <- state$gate
-  # 0.10 \u53D8\u66F4\u8D26\u672C\u540C\u672C\uFF1A\u5B50\u4EE3\u7406\u7684\u6587\u4EF6\u53D8\u66F4\u8BB0\u5165\u540C\u4E00\u4F1A\u8BDD\u8D26\u672C
-  if (!is.null(state) && !is.null(state$changes_file)) {
-    sub_state$changes_file <- state$changes_file
-  }
-  tools <- dairh_agent_tools(cfg, state = sub_state, exclude = "delegate_task")
+  tb <- .dairh_taskbook_new(
+    sprintf("g%d-%04x", as.integer(Sys.time()), sample.int(65535L, 1L)), task)
+  handoff <- state$handoff_dir %||% .dairh_handoff_dir_default()
+  if (!is.null(state)) state$handoff_dir <- handoff
+  cf <- state$changes_file %||% character(0)
+  n0 <- if (length(cf)) .dairh_changes_count(cf) else 0L
+  steps <- .dairh_swarm_int(cfg$subagent_max_steps, 8L)
 
   t0 <- Sys.time()
   .dairh_trace_write(state, list(
@@ -53,27 +123,12 @@
     agent = "main",
     type = "delegate",
     event = "start",
+    delegation_id = tb$id,
     task = .dai_clip(task, 400),
     sub_max_steps = steps
   ))
-  # \u89C2\u6D4B\u6027\uFF1A\u5B50\u4EE3\u7406\u5199\u8FDB\u7236 trace \u6587\u4EF6\uFF08\u5355\u4E00\u65F6\u95F4\u7EBF\uFF0Cagent \u5217\u533A\u5206 main/sub\uFF09\u3002
-  # start \u4E8B\u4EF6\u5DF2\u786E\u4FDD\u7236 state$trace_file \u5C31\u4F4D\uFF1B\u7236 trace \u5173\u95ED\u65F6\u4E24\u8005\u672C\u5C31\u4E0D\u5199\u3002
-  sub_state$trace_file <- state$trace_file
-  res <- tryCatch({
-    # 0.7 delegate_model\uFF1A\u5B50\u4EE3\u7406\u53EF\u8D70\u8F7B\u91CF\u6A21\u578B\uFF1B\u7559\u7A7A\u6CBF\u7528\u4E3B\u914D\u7F6E\u3002
-    # usage \u6F0F\u6597\u65E0\u9700\u6539\u2014\u2014dairh_client \u8BFB cfg$model\uFF0Cjsonl \u7684 model \u5B57\u6BB5\u81EA\u52A8\u8DDF\u968F\u3002
-    sub_cfg <- cfg
-    dm <- suppressWarnings(trimws(as.character(cfg$delegate_model %||% ""))[[1]])
-    if (length(dm) == 1L && !is.na(dm) && nzchar(dm)) sub_cfg$model <- dm
-    # 0.10 \u8DE8\u7F51\u5173\uFF1Adelegate_provider/base_url/api_key_env \u975E\u7A7A = \u5B50\u4EE3\u7406\u8D70\u7B2C\u4E8C\u5957\u63A5\u5165\u9762
-    # \uFF08temperature/effort \u4E0D\u8F6C\u53D1\uFF1Bjsonl \u7684 base_url \u5217\u81EA\u52A8\u533A\u5206\u4E3B/aux \u7F51\u5173\uFF09\u3002
-    sub_cfg <- .dairh_aux_cfg(sub_cfg, "delegate")
-    sub_client <- dairh_client(sub_cfg, system_prompt = .dairh_subagent_prompt(cfg))
-    for (nm in names(tools)) sub_client$register_tool(tools[[nm]])
-    sub_state$client <- sub_client
-    res_text <- sub_client$chat(task)
-    paste(as.character(res_text), collapse = "\n")
-  }, error = function(e) paste0("FAIL: \u5B50\u4EE3\u7406\u6267\u884C\u5931\u8D25\uFF1A", conditionMessage(e)))
+  rep <- .dairh_delegate_one(tb, cfg, state,
+    changes_files = if (length(cf)) cf else character(0), since = n0)
   dur <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
   .dairh_trace_write(state, list(
     ts = format(Sys.time(), "%Y-%m-%d %H:%M:%OS3"),
@@ -81,13 +136,188 @@
     agent = "main",
     type = "delegate",
     event = "done",
+    delegation_id = tb$id,
     duration_s = round(dur, 3),
-    result = .dai_clip(res, 400)
+    result = .dai_clip(rep$findings, 400)
   ))
-  if (is.character(res) && !startsWith(res, "FAIL")) {
-    paste0("OK: \u5B50\u4EE3\u7406\u5DF2\u5B8C\u6210\uFF08\u7528\u65F6 ", round(dur, 1),
-      " \u79D2\uFF09\u3002\u7ED3\u679C\uFF1A\n", .dai_clip(res, 4000))
+  .dairh_handoff_write(handoff, "taskbook", tb$id, tb)
+  .dairh_handoff_write(handoff, "report", tb$id, rep)
+  if (identical(rep$status, "failed")) {
+    rep$findings
   } else {
-    res
+    paste0("OK: \u5B50\u4EE3\u7406\u5DF2\u5B8C\u6210\uFF08\u7528\u65F6 ", round(dur, 1),
+      " \u79D2\uFF09\u3002\u7ED3\u679C\uFF1A\n", .dai_clip(rep$findings, 4000))
   }
+}
+
+# ---- \u8C03\u5EA6\u5668\uFF08\u5DE5\u5177\u4F53\u5165\u53E3\uFF09----------------------------------------------
+# tasks \u6570\u7EC4\uFF1A\u9762\u677F\u4E14 >1 \u4EF6 \u2192 swarm\uFF1B\u5176\u5B83 \u2192 \u540C\u8FDB\u7A0B\u4E32\u884C\uFF08\u63A7\u5236\u53F0/\u5355\u5143\u7D20\uFF09\u3002
+# task \u5B57\u7B26\u4E32\uFF1A\u539F\u5FEB\u8DEF\u5F84\u3002
+.dairh_delegate_dispatch <- function(task, tasks, cfg = dairh_config_get(),
+                                     state = NULL) {
+  if (!is.null(state) && identical(state$tag, "sub")) {
+    return("FAIL: \u5B50\u4EE3\u7406\u4E0D\u80FD\u518D\u59D4\u6D3E\u5B50\u4EE3\u7406\uFF08\u4EC5\u652F\u6301\u4E00\u5C42\uFF09\u3002")
+  }
+  tks <- .dairh_swarm_tasks_normalize(tasks)
+  if (length(tks) > 1L) {
+    if (isTRUE(state$panel_session)) {
+      return(.dairh_delegate_swarm(tks, cfg, state))
+    }
+    out <- character(0)
+    for (i in seq_along(tks)) {
+      rep <- .dairh_delegate_one(tks[[i]], cfg, state)
+      out <- c(out, .dairh_report_format(rep))
+    }
+    return(paste(out, collapse = "\n\n"))
+  }
+  if (length(tks) == 1L) {
+    tb <- .dairh_taskbook_new(
+      sprintf("g%d-%04x", as.integer(Sys.time()), sample.int(65535L, 1L)),
+      tks[[1]]$objective, tks[[1]]$context, tks[[1]]$constraints,
+      tks[[1]]$deliverable)
+    rep <- .dairh_delegate_one(tb, cfg, state,
+      changes_files = if (length(state$changes_file %||% character(0)))
+        state$changes_file else character(0), since = 0L)
+    .dairh_handoff_write(state$handoff_dir %||% .dairh_handoff_dir_default(),
+      "report", tb$id, rep)
+    if (identical(rep$status, "failed")) {
+      return(paste0("FAIL: \u5B50\u4EE3\u7406\u62A5\u544A\u5931\u8D25\u3002\n", .dairh_report_format(rep)))
+    }
+    return(paste0("OK: \u5B50\u4EE3\u7406\u5DF2\u5B8C\u6210\u3002\n", .dairh_report_format(rep)))
+  }
+  .dairh_delegate_task(task, cfg, state)
+}
+
+# ---- \u5E76\u884C\u59D4\u6D3E\uFF08swarm\uFF0C\u4EC5\u9762\u677F\uFF09----------------------------------------------
+# \u6BCF\u5B50\u4E00 callr \u8FDB\u7A0B\uFF08\u5B50\u5165\u53E3 dairh_delegate_child_main\uFF0C\u7ED3\u679C\u8D70\u6587\u4EF6\uFF09\uFF1B
+# \u5E76\u53D1\u69FD\u4F4D delegate_concurrency\uFF08\u9ED8\u8BA4 2\uFF0C\u672C\u5730\u6A21\u578B\u541E\u5410\u4F1A\u88AB\u5E76\u53D1\u644A\u8584\uFF09\uFF1B
+# \u7B49\u5F85\u73AF .dairh_swarm_wait \u5728 gate.R\uFF08\u590D\u7528\u76F4\u8FDE\u67B6\u6784\uFF1A\u6587\u4EF6\u534F\u8BAE + \u6D88\u606F\u6CE8\u5165\uFF09\u3002
+.dairh_delegate_swarm <- function(tks, cfg, state) {
+  handoff <- state$handoff_dir %||% .dairh_handoff_dir_default()
+  state$handoff_dir <- handoff
+  con <- .dairh_swarm_int(cfg$delegate_concurrency, 2L)
+  wall <- .dairh_swarm_int(cfg$delegate_wall_s, 600L, 30L)
+  delegation_id <- sprintf("d%d-%04x",
+    as.integer(Sys.time()), sample.int(65535L, 1L))
+  base_changes <- state$changes_file %||% file.path(tempdir(),
+    sprintf("dairh-changes-%s-%d.jsonl", format(Sys.time(), "%Y%m%d%H%M%S"),
+      Sys.getpid()))
+  subs <- lapply(seq_along(tks), function(i) {
+    id <- paste0(delegation_id, "-", i)
+    tb <- .dairh_taskbook_new(id, tks[[i]]$objective, tks[[i]]$context,
+      tks[[i]]$constraints, tks[[i]]$deliverable)
+    cf <- sub("\\.jsonl$", paste0("-", id, ".jsonl"), base_changes)
+    .dairh_handoff_write(handoff, "taskbook", id, tb)
+    list(id = id, tb = tb, changes_file = cf,
+      progress_file = file.path(handoff, paste0(id, ".progress.json")),
+      proc = NULL, report = NULL)
+  })
+  t0 <- Sys.time()
+  .dairh_trace_write(state, list(
+    ts = format(t0, "%Y-%m-%d %H:%M:%OS3"),
+    pid = Sys.getpid(),
+    agent = "main",
+    type = "delegate",
+    event = "start",
+    delegation_id = delegation_id,
+    tasks = length(subs),
+    concurrency = con,
+    task = .dai_clip(paste(vapply(tks, function(t) t$objective, ""), collapse = " | "), 400)
+  ))
+  # \u63A5\u4F4F\u7B49\u5F85\u73AF\u7684\u8FD4\u56DE\u503C\uFF08\u5217\u8868\u62F7\u8D1D\u8BED\u4E49\uFF1A\u73AF\u5185\u586B\u597D\u7684 proc/report
+  # \u53EA\u5728\u8FD4\u56DE\u503C\u91CC\uFF0C\u89C1 gate.R swarm_wait \u5C3E\u6CE8\uFF09\u3002
+  subs <- .dairh_swarm_wait(state, subs, con, wall, handoff, delegation_id,
+    cfg = cfg)
+  dur <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
+  ok_n <- sum(vapply(subs, function(s) {
+    !is.null(s$report) && !identical(s$report$status, "failed")
+  }, TRUE))
+  .dairh_trace_write(state, list(
+    ts = format(Sys.time(), "%Y-%m-%d %H:%M:%OS3"),
+    pid = Sys.getpid(),
+    agent = "main",
+    type = "delegate",
+    event = "done",
+    delegation_id = delegation_id,
+    duration_s = round(dur, 3),
+    ok_tasks = ok_n,
+    result = .dai_clip(sprintf("%d/%d", ok_n, length(subs)), 400)
+  ))
+  blocks <- vapply(subs, function(s) {
+    if (is.null(s$report)) {
+      .dairh_report_format(.dairh_report_new(s$id, "failed",
+        findings = "\u5B50\u8FDB\u7A0B\u672A\u4EA7\u51FA\u62A5\u544A\uFF08\u88AB\u7EC8\u6B62/\u5D29\u6E83\uFF09",
+        budget = 0L, duration_s = 0))
+    } else {
+      .dairh_report_format(s$report)
+    }
+  }, "")
+  prefix <- if (ok_n == 0L) {
+    "FAIL: \u5E76\u884C\u59D4\u6D3E\u5168\u90E8\u5931\u8D25\u3002\n\n"
+  } else {
+    sprintf("OK: \u5E76\u884C\u59D4\u6D3E\u5B8C\u6210\uFF08%d/%d \u6210\u529F\uFF0C\u7528\u65F6 %.1f \u79D2\uFF09\u3002\n\n",
+      ok_n, length(subs), dur)
+  }
+  paste0(prefix, paste(blocks, collapse = "\n\n"))
+}
+
+# \u542F\u52A8\u4E00\u4E2A\u5B50\u8FDB\u7A0B\uFF08\u8C03\u5EA6\u5668\u7528\uFF09\uFF1B\u5B50\u5165\u53E3\u4E09\u884C shim \u2192 \u5DF2\u5B89\u88C5\u5305\u547D\u540D\u7A7A\u95F4\u3002
+# \u73AF\u5883\u53D8\u91CF\u968F\u5B50\u8FDB\u7A0B\u7EE7\u627F\uFF08key \u53EA\u7ECF *_api_key_env \u540D\u89E3\u6790\uFF0C\u4E0D\u843D\u76D8\u4E0D\u6253\u5370\uFF09\u3002
+.dairh_swarm_launch <- function(sub, cfg, state, handoff) {
+  opts <- list(
+    handoff_dir = handoff,
+    changes_file = sub$changes_file,
+    progress_file = sub$progress_file,
+    gate = state$gate %||% NULL
+  )
+  callr::r_bg(
+    func = function(tb, c, o) {
+      utils::getFromNamespace("dairh_delegate_child_main", "daiRH")(tb, c, o)
+    },
+    args = list(tb = sub$tb, c = cfg, o = opts)
+  )
+}
+
+# \u69FD\u4F4D\u8C03\u5EA6\u7EAF\u51FD\u6570\uFF08\u672C\u8F6E\u5E94\u65B0\u542F\u52A8\u51E0\u4E2A\uFF1B\u786E\u5B9A\u6027\u5355\u6D4B\u7528\uFF09\u3002
+.dairh_swarm_schedule <- function(running_n, queued_left, slots) {
+  max(0L, min(as.integer(slots %||% 1L) - as.integer(running_n %||% 0L),
+    as.integer(queued_left %||% 0L)))
+}
+
+# ---- callr \u5B50\u8FDB\u7A0B\u5165\u53E3\uFF08swarm \u5B50\uFF09----------------------------------------------
+# \u91CD\u5EFA cfg/state\uFF08tag=sub\uFF0Cgate \u6302\u7236\u4F1A\u8BDD\u7684\u7EDD\u5BF9\u8DEF\u5F84\uFF09\uFF0C\u8DD1\u5355\u4EFB\u6838\u5FC3\uFF0C
+# \u7ED3\u679C\u5199 <id>.report.json \u4E0E\u8FDB\u5EA6\u6587\u4EF6\uFF1B\u4E0D\u8FD4\u56DE\u503C\u3002
+dairh_delegate_child_main <- function(tb, cfg, opts = list()) {
+  tb <- as.list(tb)
+  cfg <- as.list(cfg)
+  steps <- .dairh_swarm_int(opts$budget %||% cfg$subagent_max_steps, 8L)
+  changes <- opts$changes_file %||% file.path(tempdir(),
+    sprintf("dairh-changes-%s-%d.jsonl", format(Sys.time(), "%Y%m%d%H%M%S"),
+      Sys.getpid()))
+  prog <- opts$progress_file
+  st <- .dairh_new_state(cfg)
+  st$budget <- steps
+  st$tag <- "sub"
+  if (!is.null(opts$gate)) st$gate <- opts$gate
+  st$changes_file <- changes
+  st$progress_file <- prog
+  if (!is.null(prog)) {
+    .dairh_progress_write(prog, "running", 0L, steps, "")
+  }
+  rep <- tryCatch(
+    .dairh_delegate_one(tb, cfg, st, changes_files = changes, since = 0L,
+      progress_file = prog),
+    error = function(e) {
+      .dairh_report_new(tb$id, "failed",
+        findings = paste0("child: ", conditionMessage(e)),
+        budget_used = 0L, budget = steps, duration_s = 0)
+    }
+  )
+  if (!is.null(opts$handoff_dir)) {
+    .dairh_handoff_write(opts$handoff_dir, "report", tb$id, rep)
+  }
+  if (!is.null(prog)) {
+    .dairh_progress_write(prog, rep$status, rep$budget_used, rep$budget, "")
+  }
+  invisible(rep)
 }

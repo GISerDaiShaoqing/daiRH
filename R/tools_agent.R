@@ -161,8 +161,10 @@
   j <- 0L
   while (j < min(lo, ln) - i + 1L &&
     identical(old_lines[[lo - j]], new_lines[[ln - j]])) j <- j + 1L
-  removed <- old_lines[max(i, 1L):max(1L, lo - j)]
-  added <- new_lines[max(i, 1L):max(1L, ln - j)]
+  # \u4E2D\u6BB5\u4E3A\u7A7A\u65F6\u4E0D\u5F3A\u884C\u5939\u53D6\uFF1A\u65E7\u7248 max() \u94B3\u4F4D\u4F1A\u628A\u533A\u95F4\u5012\u7F6E\u3001\u8D8A\u754C
+  # \u8BFB\u51FA NA \u5783\u573E\u884C\uFF08\u65B0\u65E7\u5B8C\u5168\u4E00\u81F4\u7684\u8FB9\u754C\u5B9E\u6D4B\u547D\u4E2D\uFF0C0.11 \u6279\u51C6\u5361\u6539\u5F62\u65F6\u53D1\u73B0\uFF09
+  removed <- if (i <= lo - j) old_lines[i:(lo - j)] else character(0)
+  added <- if (i <= ln - j) new_lines[i:(ln - j)] else character(0)
   head_rm <- if (length(removed) > max_each) c(removed[seq_len(max_each)], "...") else removed
   head_ad <- if (length(added) > max_each) c(added[seq_len(max_each)], "...") else added
   c(
@@ -356,6 +358,44 @@
 }
 
 # ---- \u8FD0\u884C R \u4EE3\u7801\uFF08callr \u5B50\u8FDB\u7A0B\uFF09 ---------------------------------------------
+# \u5B50\u8FDB\u7A0B\u56FE\u5F62\u63A9\u7801\uFF080.11\uFF09\uFF1A\u4E09\u4E2A\u804C\u8D23\u2014\u2014
+# \u2460 type="cairo" \u7F3A\u7701\uFF08\u65E0\u663E\u793A\u73AF\u5883\u94FE\u4E0A GDI \u53EF\u80FD\u8D77\u4E0D\u6765\uFF0Ccairo
+#    \u4E0D\u9700\u8981\u663E\u793A\u73AF\u5883\uFF1B\u663E\u5F0F\u4F20 type \u7684\u8C03\u7528\u4E0D\u53D7\u5F71\u54CD\uFF09\uFF1B
+# \u2461 units \u7F3A\u7701\u5F3A\u5236 "px"\uFF1Araster \u8BBE\u5907\u7ED9\u4E86 res \u800C units \u672A\u5199\u65F6\u5BBD\u9AD8
+#    \u6309\u82F1\u5BF8\u89E3\u91CA\uFF0C\u6A21\u578B\u6309\u50CF\u7D20\u601D\u7EF4\u4F20\u53C2\u5C31\u662F\u96F7\uFF08\u5B9E\u6D4B\uFF1A
+#    units="in" + \u50CF\u7D20\u6570\u5B57 = \u5341\u4E8C\u4E07\u50CF\u7D20\u5BBD\uFF0C\u8BBE\u5907\u76F4\u63A5\u8D77\u4E0D\u6765\uFF09\uFF1B
+# \u2462 \u76EE\u6807\u76EE\u5F55\u9884\u68C0\uFF1A\u4E0D\u5B58\u5728\u7684\u76EE\u5F55\u53EA\u4F1A\u5F97\u5230\u4E00\u53E5\u88F8\u7684
+#    "unable to start device"\uFF0C\u4E0D\u6307\u8DEF\uFF08\u5B9E\u6D4B trace 2026-12-10
+#    20:15 \u884C 2\uFF1Adairh-reg/ \u88AB\u6E05\u7406\u540E jpeg \u76F4\u63A5\u62A5\u9519\uFF09\u2014\u2014\u63D0\u524D
+#    \u62A5\u51FA\u53EF\u6267\u884C\u7684\u4FEE\u6B63\u6307\u5F15\u3002\u53E6\uFF1Acapabilities \u5728 base \u5305
+#    \uFF08\u4E0D\u5728 grDevices\uFF09\uFF0C\u5199\u6210 grDevices::capabilities \u4F1A\u9759\u9ED8\u5E9F\u6389
+#    \u6574\u4E2A\u63A9\u7801\uFF08\u5B9E\u6D4B\u6559\u8BAD\uFF09\u3002
+.dairh_graphics_prelude <- function(env) {
+  ok <- tryCatch(isTRUE(capabilities("cairo")), error = function(e) FALSE)
+  if (!isTRUE(ok)) return(invisible(FALSE))
+  mk <- function(name) {
+    force(name)
+    function(..., units = "px", type = "cairo") {
+      args <- c(list(...), list(units = units, type = type))
+      fn <- args$filename %||% args$file
+      if (is.null(fn)) fn <- args[[1L]]
+      if (is.character(fn) && length(fn) == 1L && nzchar(fn)) {
+        d <- dirname(fn)
+        if (nzchar(d) && !identical(d, ".") && !dir.exists(d)) {
+          stop("\u76EE\u6807\u76EE\u5F55\u4E0D\u5B58\u5728\uFF1A", d,
+            "\uFF08\u5148 dir.create \u5EFA\u76EE\u5F55\uFF0C\u6216\u76F4\u63A5\u5199\u5230\u5F53\u524D\u76EE\u5F55\uFF09",
+            call. = FALSE)
+        }
+      }
+      do.call(name, args, envir = asNamespace("grDevices"))
+    }
+  }
+  for (nm in c("png", "jpeg", "bmp", "tiff")) {
+    assign(nm, mk(nm), envir = env)
+  }
+  invisible(TRUE)
+}
+
 .dai_run_r_code <- function(code, timeout_sec = 60) {
   code <- paste(as.character(code), collapse = "\n")
   if (!nzchar(code)) return("FAIL: code \u4E0D\u80FD\u4E3A\u7A7A\u3002")
@@ -373,10 +413,12 @@
         }
         msg_parts <- character(0)
         val <- NULL
+        eval_env <- new.env(parent = .GlobalEnv)
+        tryCatch(.dairh_graphics_prelude(eval_env), error = function(e) NULL)
         out <- utils::capture.output(
           val <- tryCatch(
             withCallingHandlers(
-              suppressWarnings(eval(exprs, envir = new.env(parent = .GlobalEnv))),
+              suppressWarnings(eval(exprs, envir = eval_env)),
               message = function(m) {
                 msg_parts <<- c(msg_parts, conditionMessage(m))
                 invokeRestart("muffleMessage")
@@ -640,7 +682,7 @@ dairh_agent_tools <- function(cfg = dairh_config_get(), state = .dairh_new_state
       function(code, timeout_sec = 60) {
         .dai_run_r_code(code, timeout_sec)
       },
-      "\u5728\u9694\u79BB\u5B50\u8FDB\u7A0B\u4E2D\u6267\u884C\u4E00\u6BB5 R \u4EE3\u7801\uFF08\u4E0D\u5F71\u54CD\u5F53\u524D RStudio \u4F1A\u8BDD\uFF09\uFF0C\u8FD4\u56DE\u8F93\u51FA\u4E0E\u7ED3\u679C\u6458\u8981\u3002\u62A5\u9519\u4F1A\u539F\u6837\u8FD4\u56DE\uFF0C\u8BF7\u6839\u636E\u62A5\u9519\u81EA\u6211\u4FEE\u6B63\u3002",
+      "\u5728\u9694\u79BB\u5B50\u8FDB\u7A0B\u4E2D\u6267\u884C\u4E00\u6BB5 R \u4EE3\u7801\uFF08\u4E0D\u5F71\u54CD\u5F53\u524D RStudio \u4F1A\u8BDD\uFF09\uFF0C\u8FD4\u56DE\u8F93\u51FA\u4E0E\u7ED3\u679C\u6458\u8981\u3002\u62A5\u9519\u4F1A\u539F\u6837\u8FD4\u56DE\uFF0C\u8BF7\u6839\u636E\u62A5\u9519\u81EA\u6211\u4FEE\u6B63\u3002\u7ED8\u56FE\u7528 png()/dev.off()\uFF08\u5B50\u8FDB\u7A0B\u5DF2\u9884\u914D cairo \u8BBE\u5907\uFF0C\u65E0\u9700\u663E\u793A\u73AF\u5883\uFF09\uFF0C\u751F\u6210\u540E\u53EF\u7528 show_plot \u5C55\u793A\u3002",
       arguments = list(
         code = ellmer::type_string("\u8981\u6267\u884C\u7684 R \u4EE3\u7801", required = TRUE),
         timeout_sec = ellmer::type_number("\u8D85\u65F6\u79D2\u6570\uFF0C\u9ED8\u8BA4 60\uFF0C\u8303\u56F4 5\u2013600", required = FALSE)
@@ -711,6 +753,18 @@ dairh_agent_tools <- function(cfg = dairh_config_get(), state = .dairh_new_state
     function(path) {
       r <- .dai_show_plot_prep(path, base = base, restrict = restrict)
       if (isTRUE(r$ok)) {
+        # 0.11 \u65E0\u89C6\u89C9\u6A21\u5F0F\uFF08image_results=off\uFF0C\u7EAF\u6587\u672C\u7AEF\u70B9\uFF09\uFF1A\u56FE\u7247\u4E0D\u8FDB
+        # \u5BF9\u8BDD/\u5B58\u6863\u2014\u2014\u907F\u514D\u4E0B\u6B21\u8BF7\u6C42\u5E8F\u5217\u5316\u56FE\u7247\u88AB\u7AEF\u70B9\u62D2\u7EDD\u3001
+        # \u4F1A\u8BDD\u88AB\u6BD2\uFF08\u5B9E\u6D4B\uFF1Astrata \u7EAF\u6587\u672C\u7AEF\u5230 show_plot \u76F4\u63A5\u62A5\u9519\u3001
+        # \u91CD\u5F00\u4F1A\u8BDD\u4E5F\u4E0D\u80FD\u7EED\uFF09\u3002\u9762\u677F\u5361\u7247\u4ECD\u63D0\u793A\u6587\u4EF6\u8DEF\u5F84\u3002
+        if (!isTRUE(cfg$image_results %||% TRUE)) {
+          return(ellmer::ContentToolResult(list(ellmer::ContentText(
+            paste0("OK: \u56FE\u7247\u5DF2\u751F\u6210\uFF08", r$msg, "\uFF09\u3002image_results=off\uFF1A",
+              "\u56FE\u7247\u672A\u6CE8\u5165\u5BF9\u8BDD\uFF0C\u8BF7\u76F4\u63A5\u6253\u5F00\u6587\u4EF6\u67E5\u770B\uFF0C",
+              "\u6216\u57FA\u4E8E\u751F\u6210\u4EE3\u7801\u4E0E\u6570\u636E\u7EE7\u7EED\u5206\u6790\u3002"))),
+            extra = list(display = shinychat::tool_result_display(
+              title = "\u56FE\u8868", open = TRUE, open_style = "minimal"))))
+        }
         # magick \u4E0D\u662F\u786C\u4F9D\u8D56\uFF08\u4E0D\u58F0\u660E\u5728 DESCRIPTION\uFF09\uFF1Aresize="low" \u9700\u8981\u5B83\uFF0C
         # \u6CA1\u88C5\u65F6\uFF08\u5982 CI\uFF09\u4F1A\u5728 content_image_file \u5185\u90E8\u62FC\u62BC\u51FA\u9519\uFF1B\u964D\u7EA7 resize="none"
         # \uFF08\u53D1\u539F\u56FE\u4E0D\u538B\u7F29\uFF09\u529F\u80FD\u4E0D\u65AD\u3002
@@ -767,12 +821,25 @@ dairh_agent_tools <- function(cfg = dairh_config_get(), state = .dairh_new_state
 
   if (isTRUE(cfg$allow_subagent)) {
     tools$delegate_task <- ellmer::tool(
-      function(task) {
-        .dairh_delegate_task(task, cfg = cfg, state = state)
+      function(task = "", tasks = NULL) {
+        .dairh_delegate_dispatch(task, tasks, cfg = cfg, state = state)
       },
-      "\u628A\u4E00\u4E2A\u81EA\u5305\u542B\u7684\u5B50\u4EFB\u52A1\u59D4\u6D3E\u7ED9\u5B50\u4EE3\u7406\u6267\u884C\uFF08\u5B50\u4EE3\u7406\u6709\u540C\u6837\u7684\u5DE5\u5177\u4F46\u770B\u4E0D\u5230\u5F53\u524D\u5BF9\u8BDD\uFF09\uFF0C\u9002\u5408\u6279\u91CF\u9A8C\u8BC1\u3001\u72EC\u7ACB\u8C03\u7814\u7B49\u8DD1\u817F\u6D3B\u3002\u4EFB\u52A1\u63CF\u8FF0\u5FC5\u987B\u81EA\u5305\u542B\uFF1A\u76EE\u6807\u3001\u6D89\u53CA\u7684\u6587\u4EF6\u8DEF\u5F84\u3001\u9A8C\u6536\u6807\u51C6\u3002",
+      # 0.11\uFF1A\u5355\u4EFB\u52A1\u7528 task\uFF1B\u591A\u4EFB\u52A1\u4E00\u6B21\u7528 tasks\uFF08\u9762\u677F\u91CC\u5E76\u884C\u8DD1\u3001
+      # \u63A7\u5236\u53F0\u9010\u4E2A\u8DD1\uFF09\uFF0C\u4EFB\u52A1\u7ED3\u679C\u4EE5\u7ED3\u6784\u5316\u62A5\u544A\u56DE\u4E3B\u4EE3\u7406\u3002
+      "\u628A\u81EA\u5305\u542B\u7684\u5B50\u4EFB\u52A1\u59D4\u6D3E\u7ED9\u5B50\u4EE3\u7406\u6267\u884C\uFF08\u5B50\u4EE3\u7406\u6709\u540C\u6837\u7684\u5DE5\u5177\u4F46\u770B\u4E0D\u5230\u5F53\u524D\u5BF9\u8BDD\uFF09\uFF0C\u9002\u5408\u6279\u91CF\u9A8C\u8BC1\u3001\u72EC\u7ACB\u8C03\u7814\u7B49\u8DD1\u817F\u6D3B\u3002\u5355\u4EFB\u52A1\u586B task\uFF1B\u591A\u4E2A\u72EC\u7ACB\u5B50\u4EFB\u52A1\u4E00\u6B21\u586B tasks \u6570\u7EC4\uFF08\u6BCF\u9879 objective \u5FC5\u586B\uFF0C\u53EF\u9009 context/constraints/deliverable\uFF0C\u9762\u677F\u6A21\u5F0F\u4E0B\u5E76\u884C\u6267\u884C\u5E76\u5B9E\u65F6\u663E\u793A\u8FDB\u5EA6\uFF09\u3002\u4EFB\u52A1\u63CF\u8FF0\u5FC5\u987B\u81EA\u5305\u542B\uFF1A\u76EE\u6807\u3001\u6D89\u53CA\u7684\u6587\u4EF6\u8DEF\u5F84\u3001\u9A8C\u6536\u6807\u51C6\u3002",
       arguments = list(
-        task = ellmer::type_string("\u5B50\u4EFB\u52A1\u63CF\u8FF0\uFF08\u81EA\u5305\u542B\uFF09", required = TRUE)
+        task = ellmer::type_string("\u5355\u4E2A\u5B50\u4EFB\u52A1\u63CF\u8FF0\uFF08\u81EA\u5305\u542B\uFF09\uFF1B\u4E0E tasks \u4E8C\u9009\u4E00"),
+        tasks = ellmer::type_array(
+          "\u591A\u4E2A\u72EC\u7ACB\u5B50\u4EFB\u52A1\uFF08\u4E00\u6B21\u59D4\u6D3E\u591A\u4E2A\u5B50\u4EE3\u7406\uFF09\uFF1B\u4E0E task \u4E8C\u9009\u4E00",
+          items = ellmer::type_object(
+            .description = "\u5355\u4E2A\u5B50\u4EFB\u52A1\u5DE5\u5355",
+            objective = ellmer::type_string("\u5B50\u4EFB\u52A1\u76EE\u6807\uFF08\u4E00\u53E5\u8BDD\uFF0C\u5FC5\u586B\uFF09",
+              required = TRUE),
+            context = ellmer::type_string("\u5B50\u4EE3\u7406\u9700\u8981\u7684\u80CC\u666F\uFF08\u53EF\u7A7A\uFF09"),
+            constraints = ellmer::type_string("\u786C\u7EA6\u675F\uFF1A\u7981\u6539\u6587\u4EF6/\u9884\u7B97\u7B49\uFF08\u53EF\u7A7A\uFF09"),
+            deliverable = ellmer::type_string("\u671F\u671B\u4EA7\u7269\uFF08\u53EF\u7A7A\uFF09")
+          )
+        )
       )
     )
   }

@@ -183,6 +183,87 @@
   NULL
 }
 
+# 0.11 \u65E0\u89C6\u89C9\u6A21\u5F0F\u7684\u5386\u53F2\u81EA\u6108\uFF08\u539F\u5730\u5265\u56FE\u7248\uFF0C\u66FF\u4EE3\u65E9\u671F\u9694\u79BB\u65B9\u6848\uFF09\uFF1A
+# image_results=off \u65F6\u5265\u9664\u5386\u53F2\u4F1A\u8BDD turns.jsonl \u91CC\u7684\u56FE\u7247\u5185\u5BB9
+# \uFF08\u4FDD\u7559\u6587\u672C\u4E0E\u8F6E\u6B21\uFF09\uFF1Bui.jsonl \u4E0D\u52A8\u2014\u2014\u62BD\u5C49\u91CC\u56FE\u7247\u7167\u5E38
+# \u663E\u793A\uFF08\u4EBA\u770B\u5F97\u89C1\uFF0C\u6A21\u578B\u8BFB\u4E0D\u5230\uFF09\u3002\u5B58\u6863\u884C\u6309 seq \u952E\u63A7
+# \u5FEB\u7167\uFF08\u91CD\u653E\u7F3A\u5931\u88AB\u9759\u9ED8\u8FC7\u6EE4\uFF09\uFF0C\u884C\u5185\u624B\u672C\u5B89\u5168\uFF1B\u5242\u9664
+# \u4EC5\u9650 class=ellmer::ContentImageInline \u8282\u70B9\uFF0C\u5E76\u5730\u7D27\u7F29\uFF08\u539F\u6709
+# null \u5B57\u6BB5\u4E0D\u52A8\uFF09\uFF1B\u524D\u7F6E\u6761\u4EF6\u540C\u7EED\u63A5\u626B\u63CF\u4E00\u6837 recursive
+# \uFF08shinychat \u5E93\u7ED3\u6784 conversations/<origin>/<scope>/c_*/\uFF0C\u975E\u9012\u5F52
+# \u626B\u4E0D\u5230\u4F1A\u8BDD\u2014\u2014\u5B9E\u6D4B\u6559\u8BAD\uFF09\u3002
+.dairh_history_has_images <- function(dir) {
+  for (f in c(file.path(dir, "turns.jsonl"), file.path(dir, "ui.jsonl"))) {
+    if (!file.exists(f)) next
+    hit <- tryCatch(any(grepl("image/(png|jpeg|jpg|webp)",
+      readLines(f, warn = FALSE))), error = function(e) FALSE)
+    if (isTRUE(hit)) return(TRUE)
+  }
+  FALSE
+}
+
+.dairh_strip_img_node <- function(x) {
+  if (!is.list(x)) return(list(v = x, hit = FALSE))
+  cls <- tryCatch(paste(x$class, collapse = ","), error = function(e) "")
+  if (grepl("ContentImageInline", cls)) return(list(v = NULL, hit = TRUE))
+  vals <- lapply(x, function(ch) .dairh_strip_img_node(ch))
+  hit <- any(vapply(vals, function(z) isTRUE(z$hit), TRUE))
+  keep <- vals[!vapply(vals, function(z) is.null(z$v) && isTRUE(z$hit), TRUE)]
+  # \u5FC5\u987B\u89E3\u5305\uFF1Akeep \u91CC\u8FD8\u662F {v,hit} \u5305\u88C5\u4F53\uFF0C\u4E0D\u89E3\u5305\u7684\u8BDD
+  # \u6574\u68F5\u6811\u6BCF\u5C42\u90FD\u88AB\u5957\u4E00\u5C42\uFF0C\u6821\u9A8C\u5668\u770B\u5230 version=c(1,FALSE)
+  # \u8FD9\u79CD\u5D4C\u5957\u5411\u91CF\uFF08\u5B9E\u6D4B\u4F1A\u8BDD\u6253\u4E0D\u5F00\u7684\u771F\u56E0\uFF09\u3002
+  children <- lapply(keep, function(z) z$v)
+  names(children) <- names(keep)
+  list(v = children, hit = hit)
+}
+
+.dairh_history_strip_images <- function(cfg = dairh_config_get()) {
+  if (isTRUE(cfg$image_results %||% TRUE)) return(0L)
+  base <- .dairh_history_dir(cfg)
+  if (!dir.exists(base)) return(0L)
+  recs <- list.files(base, pattern = "^record[.]json$",
+    recursive = TRUE, full.names = TRUE)
+  if (!length(recs)) return(0L)
+  n <- 0L
+  for (rp in recs) {
+    d <- dirname(rp)
+    tf <- file.path(d, "turns.jsonl")
+    if (!file.exists(tf)) next
+    if (!.dairh_history_has_images(d)) next
+    lines <- tryCatch(readLines(tf, warn = FALSE), error = function(e) NULL)
+    if (is.null(lines) || !length(lines)) next
+    out <- lines
+    changed <- FALSE
+    for (i in which(grepl("image/(png|jpeg|jpg|webp)", lines))) {
+      entry <- tryCatch(jsonlite::fromJSON(lines[[i]], simplifyVector = FALSE),
+        error = function(e) NULL)
+      if (is.null(entry) || is.null(entry$data)) next
+      turn <- tryCatch(jsonlite::unserializeJSON(entry$data),
+        error = function(e) NULL)
+      if (is.null(turn)) next
+      r <- .dairh_strip_img_node(turn)
+      if (!isTRUE(r$hit)) next
+      nd <- tryCatch(jsonlite::serializeJSON(r$v, digits = 17),
+        error = function(e) NULL)
+      if (is.null(nd)) next
+      entry$data <- nd
+      out[[i]] <- jsonlite::toJSON(entry, auto_unbox = TRUE, null = "null")
+      changed <- TRUE
+    }
+    if (!changed) next
+    # \u5199\u524D\u81EA\u52A8\u5907\u4EFD\uFF08\u624B\u5DE5\u5DE5\u5177\u9632\u624B\u6ED1\uFF1B\u5B58\u4F1A\u8BDD\u76EE\u5F55\u5185\uFF0C
+    # shinychat \u53EA\u8BFB\u5DF2\u77E5\u6587\u4EF6\uFF0C.bak \u65E0\u526F\u4F5C\u7528\uFF09
+    tryCatch(file.copy(tf, paste0(tf, ".pre-strip.bak"), overwrite = TRUE),
+      error = function(e) NULL)
+    con <- tryCatch(file(tf, open = "wb"), error = function(e) NULL)
+    if (is.null(con)) next
+    writeBin(charToRaw(enc2utf8(paste0(paste0(out, collapse = "\n"), "\n"))), con)
+    close(con)
+    n <- n + 1L
+  }
+  n
+}
+
 .dai_panel_css <- function(history = FALSE, panel = FALSE) {
   paste0(
   "
@@ -420,30 +501,52 @@
 }
 
 # \u5934\u9876\u5C0F\u673A\u5668\u4EBA\u5409\u7965\u7269\uFF08\u5185\u8054\u7EAF ASCII\uFF0C\u56E0\u5B58\u5728 HTML \u5B57\u7B26\u4E32\u4E2D\uFF09
+# \u5185\u7F6E\u5409\u7965\u7269\uFF080.11\uFF09\uFF1ADaiRH \u5A18\u5316\u5F62\u8C61\uFF08\u624B\u7ED8\u5185\u8054 SVG \u77E2\u91CF\uFF0C\u65E0\u5916\u90E8\u7248\u6743\u4F9D\u8D56\uFF09\uFF1A
+# \u84DD\u9CB8\u5A18\u914D\u8272\uFF08\u6DF1\u6D77\u84DD\u53CC\u9A6C\u5C3E \u00D7 \u6D45\u84DD \u00D7 \u767D\u8FDE\u5E3D\u886B\uFF09+ daiRH \u5143\u7D20
+# \uFF08\u91D1\u8272\u516D\u8FB9\u5F62\u53D1\u5939\u3001\u80F8\u53E3\u516D\u8FB9\u5F62 R \u5FBD\u7AE0\u3001\u557A\u6BDB\uFF09\u3002\u4F4E\u5EA6\u4E0D\u4F9D\u8D56\u6E10\u5D8C
+# \uFF08\u540C viewBox \u591A\u5904\u5F15\u7528\u540C id \u4F1A\u4E92\u76F8\u6C61\u67D3\uFF09\uFF0C\u7EAF fill \u5206\u5C42\u3002
 .dai_mascot_svg <- function() {
   shiny::HTML(paste(
     '<svg class="dai-mascot" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true">',
-    '<defs><linearGradient id="daimg" x1="0" y1="0" x2="1" y2="1">',
-    '<stop offset="0" stop-color="#8f92f7"/><stop offset="1" stop-color="#63d3f2"/>',
-    '</linearGradient></defs>',
-    '<path d="M14 24 L8 9 L24 15 Z" fill="url(#daimg)"/>',
-    '<path d="M50 24 L56 9 L40 15 Z" fill="url(#daimg)"/>',
-    '<line x1="32" y1="10" x2="32" y2="16" stroke="#9aa1f8" stroke-width="2.5" stroke-linecap="round"/>',
-    '<circle cx="32" cy="8.6" r="2.4" fill="#f8a7d8"/>',
-    '<circle cx="32" cy="36" r="21" fill="url(#daimg)"/>',
-    '<circle cx="25" cy="36" r="3.4" fill="#fff"/>',
-    '<circle cx="39" cy="36" r="3.4" fill="#fff"/>',
-    '<circle cx="25.9" cy="36.5" r="1.7" fill="#3c3a72"/>',
-    '<circle cx="39.9" cy="36.5" r="1.7" fill="#3c3a72"/>',
-    '<ellipse cx="19.5" cy="42" rx="3" ry="1.9" fill="#f9a8cf" opacity="0.75"/>',
-    '<ellipse cx="44.5" cy="42" rx="3" ry="1.9" fill="#f9a8cf" opacity="0.75"/>',
-    '<path d="M28 44 q4 3.4 8 0" stroke="#5b57a8" stroke-width="2" fill="none" stroke-linecap="round"/>',
+    # \u80CC\u53D1\uFF08\u80A9\u957F\u5EA6\uFF09
+    '<path d="M15 35 Q13 12 32 12 Q51 12 49 35 L49 48 Q49 52 45 52 L19 52 Q15 52 15 48 Z" fill="#1f3a5f"/>',
+    # \u53CC\u9A6C\u5C3E
+    '<path d="M15 36 Q8 46 11 58 Q17 56 19 48 Q19.5 40 17 36 Z" fill="#1f3a5f"/>',
+    '<path d="M49 36 Q56 46 53 58 Q47 56 45 48 Q44.5 40 47 36 Z" fill="#1f3a5f"/>',
+    '<path d="M12 46 q-1 7 1 11" stroke="#4fb3e8" stroke-width="2" fill="none" opacity="0.55" stroke-linecap="round"/>',
+    '<path d="M52 46 q1 7 -1 11" stroke="#4fb3e8" stroke-width="2" fill="none" opacity="0.55" stroke-linecap="round"/>',
+    # \u8138
+    '<circle cx="32" cy="33" r="13.5" fill="#ffe8dc"/>',
+    # \u524D\u53D1\uFF08\u4E09\u6CE2\u6D6A\u5E18\uFF09
+    '<path d="M18.5 33 Q17 14 32 14 Q47 14 45.5 33 Q43.5 28 40 26.5 Q39 30 35.5 31 Q34 27.5 32 27 Q30 27.5 28.5 31 Q25 30 24 26.5 Q20.5 28 18.5 33 Z" fill="#274d78"/>',
+    # \u557A\u6BDB
+    '<path d="M31 16 q1 -6 6.5 -7 q-4.5 3 -3.5 7.5" fill="none" stroke="#274d78" stroke-width="2" stroke-linecap="round"/>',
+    # \u516D\u8FB9\u5F62\u53D1\u5939\uFF08daiRH logo \u5143\u7D20\uFF09
+    '<path d="M20 21.5 l3.1 -1.75 l3.1 1.75 v3.5 l-3.1 1.75 l-3.1 -1.75 Z" fill="#f0b429"/>',
+    # \u773C\u775B + \u9AD8\u5149
+    '<ellipse cx="25.5" cy="36" rx="3" ry="3.8" fill="#2b6cb0"/>',
+    '<ellipse cx="38.5" cy="36" rx="3" ry="3.8" fill="#2b6cb0"/>',
+    '<circle cx="24.4" cy="34.6" r="1.1" fill="#fff"/>',
+    '<circle cx="37.4" cy="34.6" r="1.1" fill="#fff"/>',
+    '<circle cx="26.6" cy="37.4" r="0.55" fill="#bfe4ff"/>',
+    '<circle cx="39.6" cy="37.4" r="0.55" fill="#bfe4ff"/>',
+    # \u8138\u7EA2
+    '<ellipse cx="21.5" cy="39.8" rx="2.6" ry="1.6" fill="#ffb3c8" opacity="0.8"/>',
+    '<ellipse cx="42.5" cy="39.8" rx="2.6" ry="1.6" fill="#ffb3c8" opacity="0.8"/>',
+    # \u5FAE\u7B11
+    '<path d="M29.5 41.2 q2.5 2.2 5 0" stroke="#b4636f" stroke-width="1.6" fill="none" stroke-linecap="round"/>',
+    # \u8FDE\u5E3D\u886B\u8EAF\u4F53 + \u9886\u53E3\u6D45\u84DD\u6EDA\u8FB9
+    '<path d="M23 51 Q32 48.5 41 51 L43.5 62 Q32 65.5 20.5 62 Z" fill="#ffffff"/>',
+    '<path d="M23 51 Q32 48.5 41 51 L41.7 54.6 Q32 51.6 22.3 54.6 Z" fill="#4fb3e8"/>',
+    # \u80F8\u53E3\u516D\u8FB9\u5F62 R \u5FBD\u7AE0
+    '<path d="M29.6 56 l2.4 -1.35 l2.4 1.35 v2.7 l-2.4 1.35 l-2.4 -1.35 Z" fill="#f0b429"/>',
+    '<text x="32" y="58.7" font-size="3.2" text-anchor="middle" fill="#7a5200" font-family="sans-serif" font-weight="bold">R</text>',
     '</svg>',
     sep = " "
   ))
 }
 
-# 0.8 \u9762\u677F\u5DE6\u4FA7\u5409\u7965\u7269\u53EF\u6362\uFF1Acfg$mascot \u586B\u672C\u5730\u8DEF\u5F84\u6216 http(s) URL\uFF08\u7559\u7A7A = \u5185\u7F6E\u5C0F\u673A\u5668\u4EBA\uFF09\u3002
+# 0.8 \u9762\u677F\u5DE6\u4FA7\u5409\u7965\u7269\u53EF\u6362\uFF1Acfg$mascot \u586B\u672C\u5730\u8DEF\u5F84\u6216 http(s) URL\uFF08\u7559\u7A7A = \u5185\u7F6E DaiRH \u5A18\uFF09\u3002
 # \u56FE\u7ECF data URI \u5185\u8054\uFF08\u4E0E bg_image \u540C\u673A\u5236\uFF09\uFF1B\u7528\u7B2C\u4E09\u65B9\u63D2\u753B\u65F6\u8BF7\u4FDD\u7559\u4F5C\u8005\u7F72\u540D\u3002
 .dai_mascot <- function(cfg) {
   src <- trimws(as.character(cfg$mascot %||% ""))
@@ -570,6 +673,13 @@ dairh_panel_ui <- function(cfg = NULL) {
         "  if (!bar) return;",
         "  const card = bar.querySelector('[data-gate-id=\"' + msg.id + '\"]');",
         "  if (card) card.remove();",
+        "});",
+        "Shiny.addCustomMessageHandler('dairh-gate-replace', function(msg) {",
+        "  const bar = document.getElementById('gate_bar');",
+        "  if (!bar) return;",
+        "  const card = bar.querySelector('[data-gate-id=\"' + msg.id + '\"]');",
+        "  if (card) { card.outerHTML = msg.html; }",
+        "  else { bar.insertAdjacentHTML('beforeend', msg.html); }",
         "});"
       )),
       # 0.6 \u5E95\u90E8\u72B6\u6001\u680F\uFF1Atoken \u8BA1\u91CF + \u538B\u7F29\u6309\u94AE\uFF08provider\u00B7\u6A21\u578B\u00B7\u5DE5\u5177\u6570\u7559\u5728\u6807\u9898\u680F\uFF1B
@@ -627,9 +737,14 @@ dairh_panel_ui <- function(cfg = NULL) {
           htmltools::htmlEscape(.dai_clip(init_err, 100))
         )
       } else {
-        m <- rv_mode()
-        n_eff <- if (identical(m, "plan") && !is.na(n_tools_plan)) n_tools_plan else n_tools
-        tools_txt <- if (is.na(n_eff)) "" else sprintf(" \u00B7 %d \u5DE5\u5177", n_eff)
+        # \u9500\u6BC1\u671F\u9632\u5FA1\uFF1Asession \u9500\u6BC1\u65F6 renderText \u53EF\u80FD\u518D\u88AB\u89E6\u53D1\u4E00\u6B21\uFF0C
+        # rv_mode() \u6B64\u523B\u4F1A\u62DB "reactive ... destroyed"\uFF1Bn_* \u4E3A NULL/0 \u957F\u65F6
+        # is.na \u4E5F\u4F1A\u543C\u8B66\u544A\uFF08\u65E7\u8D26 teardown is.na \u8B66\u544A\u7684\u5019\u9009\u6E90\u4E4B\u4E00\uFF09\u3002
+        m <- tryCatch(rv_mode(), error = function(e) NULL)
+        n_eff <- if (identical(m, "plan") && length(n_tools_plan) == 1L &&
+                     !is.na(n_tools_plan)) n_tools_plan else n_tools
+        tools_txt <- if (length(n_eff) != 1L || is.na(n_eff)) "" else
+          sprintf(" \u00B7 %d \u5DE5\u5177", n_eff)
         sprintf("<span class='dai-sub'>%s%s</span>", cfg$model, tools_txt)
       }
     })
@@ -652,9 +767,9 @@ dairh_panel_ui <- function(cfg = NULL) {
     # \u5168\u90E8\u7531 gate.R \u7684\u7B49\u5F85\u6BB5\u76F4\u8FDE\u5904\u7406\uFF1B\u8FD9\u91CC\u53EA\u521B\u76EE\u5F55\u3001\u6301\u653E\u884C\u540D\u5355\u3001\u628A
     # session+\u540D\u5355\u6CE8\u518C\u5230 harness env\uFF08\u4E0D\u8FDB state\u2014\u2014session \u4E0D\u53EF\u5E8F\u5217\u5316\u8FDB worker\uFF09\u3002
     gate_dir <- NULL
+    handoff_dir <- NULL
     gate_env <- new.env(parent = emptyenv())
     gate_env$allow <- character(0)
-    relay_server <- NULL
     changes_file <- NULL
     if (!is.null(client)) {
       st_gate <- attr(client, ".dairh_state")
@@ -668,21 +783,20 @@ dairh_panel_ui <- function(cfg = NULL) {
       st_gate$changes_file <- file.path(tempdir(),
         paste0("dairh-changes-", session$token, ".jsonl"))
       changes_file <- st_gate$changes_file
-      if (!is.null(st_gate$gate)) {
-        .dairh_harness_env$panel_gate_ui <- list(session = session, allow_env = gate_env)
-        # 0.10 \u53D8\u66F4\u8D26\u672C\uFF1A\u4F1A\u8BDD\u7EA7 changes JSONL\uFF08\u5DE5\u5177\u5728 worker \u5199\uFF0C\u4E3B\u7EBF\u7A0B\u8BFB\uFF09
-        st_gate$changes_file <- file.path(tempdir(),
-          paste0("dairh-changes-", session$token, ".jsonl"))
-        # \u51B3\u7B56\u4E2D\u7EE7\uFF08\u72EC\u7ACB\u5B50\u8FDB\u7A0B\uFF0C\u89C1 gate.R\uFF09\uFF1A\u5361\u7247 onclick fetch \u5B83\uFF0C
-        # \u5B83\u76F4\u63A5\u5199\u51B3\u5B9A\u6587\u4EF6\u2014\u2014\u4E0D\u7ECF shiny \u8F93\u5165\u961F\u5217\uFF08\u540C\u6B65\u5FAA\u73AF\u671F\u95F4
-        # \u8BE5\u961F\u5217\u88AB busyCount \u51BB\u7ED3\uFF09\uFF0C\u4E5F\u4E0D\u4F9D\u8D56\u9762\u677F\u8FDB\u7A0B\u7684\u4E8B\u4EF6\u5FAA\u73AF\u3002
-        relay <- .dairh_gate_relay_start(gate_dir, mins = 30)
-        relay_server <- relay$process
-        if (nzchar(relay$url)) {
-          .dairh_harness_env$panel_gate_ui$relay_url <- relay$url
-          .dairh_harness_env$panel_gate_ui$relay_process <- relay$process
-        }
-      }
+      # 0.11 \u4EA4\u63A5\u534F\u8BAE\uFF1Ahandoff \u76EE\u5F55\uFF08\u5DE5\u5355/\u62A5\u544A\u843D\u76D8\uFF09+ \u9762\u677F\u4F1A\u8BDD
+      # \u6807\u8BB0\uFF08swarm \u5224\u636E\uFF1Apanel_session=TRUE\uFF09\u3002
+      handoff_dir <- file.path(tempdir(), paste0("dairh-handoff-", session$token))
+      st_gate$handoff_dir <- handoff_dir
+      st_gate$panel_session <- TRUE
+      # 0.11 \u9762\u677F\u6CE8\u518C\u6539\u65E0\u6761\u4EF6\uFF08confirm \u5173\u4E5F\u8981 swarm \u8FDB\u5EA6\u5361\uFF09\uFF1B
+      # \u4E2D\u7EE7\u6539\u60F0\u6027\u542F\u52A8\uFF1Arelay_box \u7559\u7A7A\uFF0C\u7B49\u5F85\u6BB5/swarm \u73AF\u7684 3s
+      # \u63A2\u9488 ensure() \u9996\u6B21\u9700\u8981\u65F6\u518D\u542F\u52A8\uFF08\u63A2\u9488\u5728\u6CE8\u5361\u4E4B\u524D\uFF0C0.10
+      # \u7B49\u5F85\u8DEF\u5F84\u517C\u5BB9\uFF1B\u7701\u6389\u9762\u677F\u542F\u52A8 ~10-20s \u51B7\u542F\uFF09\u3002
+      # relay_box\uFF08\u73AF\u5883\uFF09\u6301\u4E2D\u7EE7\u53E5\u67C4\uFF1A\u63A2\u9488\u91CD\u542F\u65F6\u5C31\u5730\u66FF\u6362\u2014\u2014
+      # list \u62F7\u8D1D\u8BED\u4E49\u4F1A\u628A\u66FF\u6362\u4E22\u5728\u672C\u5730\u5E27\uFF08\u89C1 gate.R ensure \u6CE8\uFF09\u3002
+      .dairh_harness_env$panel_gate_ui <- list(
+        session = session, allow_env = gate_env,
+        relay_box = new.env(parent = emptyenv()))
     }
 
     shiny::onStop(function() {
@@ -692,19 +806,31 @@ dairh_panel_ui <- function(cfg = NULL) {
       if (!is.null(changes_file)) {
         unlink(changes_file, force = TRUE)
       }
-      .dairh_gate_relay_stop(list(process = relay_server))
+      # 0.11\uFF1A\u5B50\u4EE3\u7406\u5206\u8D26 changes\uFF08token \u524D\u7F00 glob\uFF09\u4E0E handoff \u76EE\u5F55\u4E00\u5E76\u6E05
+      for (f in .dairh_changes_files_for_token(session$token)) {
+        unlink(f, force = TRUE)
+      }
+      if (!is.null(handoff_dir)) {
+        unlink(handoff_dir, recursive = TRUE, force = TRUE)
+      }
+      # \u6740\u5F53\u524D\u4E2D\u7EE7\uFF08\u53EF\u80FD\u5DF2\u88AB\u63A2\u9488\u91CD\u542F\u8FC7\uFF0C\u4EE5 relay_box \u4E3A\u51C6\uFF09
+      cur <- .dairh_harness_env$panel_gate_ui
+      rp <- if (!is.null(cur) && !is.null(cur$relay_box)) cur$relay_box$process else NULL
+      .dairh_gate_relay_stop(list(process = rp))
       .dairh_harness_env$panel_gate_ui <- NULL
       tryCatch(mirai::daemons(0), error = function(e) NULL) # \u56DE\u6536 daemon \u5B50\u8FDB\u7A0B
       invisible(NULL)
     })
 
-    # 0.10 \u53D8\u66F4\u8D26\u672C\uFF1A\u5FBD\u7AE0\u8BA1\u6570\uFF082s \u8F6E\u8BE2 changes JSONL\uFF09+ \u70B9\u5F00\u5F39\u7A97\u770B\u6BCF\u6B21\u53D8\u66F4
+    # 0.10 \u53D8\u66F4\u8D26\u672C\uFF1A\u5FBD\u7AE0\u8BA1\u6570\uFF082s \u8F6E\u8BE2\uFF09+ \u70B9\u5F00\u5F39\u7A97\u770B\u6BCF\u6B21\u53D8\u66F4\uFF1B
+    # 0.11 \u8D77\u5408\u5E76\u4E3B\u8D26\u672C + \u5404\u5B50\u4EE3\u7406\u5206\u8D26\u8D26\u672C\uFF08token \u524D\u7F00 glob\uFF09\u3002
     rv_changes <- shiny::reactiveVal(0L)
     shiny::observe({
       shiny::invalidateLater(2000, session)
-      cf <- changes_file
-      if (is.null(cf) || !file.exists(cf)) return()
-      n <- tryCatch(length(readLines(cf, warn = FALSE)), error = function(e) 0L)
+      n <- tryCatch(
+        .dairh_changes_count(.dairh_changes_files_for_token(session$token)),
+        error = function(e) 0L
+      )
       if (n != rv_changes()) {
         rv_changes(n)
         shiny::updateActionButton(session, "btn_changes",
@@ -712,14 +838,25 @@ dairh_panel_ui <- function(cfg = NULL) {
       }
     })
     shiny::observeEvent(input$btn_changes, {
-      entries <- if (!is.null(changes_file) && file.exists(changes_file)) {
-        tryCatch(
-          lapply(readLines(changes_file, warn = FALSE),
-            jsonlite::fromJSON, simplifyVector = TRUE),
-          error = function(e) NULL
-        )
-      } else NULL
-      if (is.null(entries) || !length(entries)) {
+      # \u5B50\u5206\u8D26\u6587\u4EF6\u540D = dairh-changes-<token>-<delegation_id>-<i>.jsonl\uFF1B
+      # \u975E\u4E3B\u8D26\u672C\u6587\u4EF6\u540D\u7684\u90FD\u6807\u201C\u5B50\u4EE3\u7406\u5206\u8D26\u201D
+      main_name <- paste0("dairh-changes-", session$token, ".jsonl")
+      files <- .dairh_changes_files_for_token(session$token)
+      entries <- list()
+      for (f in files) {
+        is_sub <- basename(f) != main_name
+        ls <- tryCatch(readLines(f, warn = FALSE), error = function(e) character(0))
+        ls <- ls[nzchar(ls)]
+        es <- lapply(ls, function(l) {
+          j <- tryCatch(jsonlite::fromJSON(l, simplifyVector = TRUE),
+            error = function(e) NULL)
+          if (is.null(j)) return(NULL)
+          j$.sub <- is_sub
+          j
+        })
+        entries <- c(entries, Filter(Negate(is.null), es))
+      }
+      if (!length(entries)) {
         shiny::showModal(shiny::modalDialog(
           title = "\u672C\u4F1A\u8BDD\u6587\u4EF6\u53D8\u66F4", size = "l", easyClose = TRUE,
           "\u672C\u4F1A\u8BDD\u8FD8\u6CA1\u6709\u6587\u4EF6\u53D8\u66F4\uFF08create/edit \u6210\u529F\u540E\u81EA\u52A8\u8BB0\u5F55\uFF09\u3002"
@@ -728,9 +865,15 @@ dairh_panel_ui <- function(cfg = NULL) {
       }
       rows <- lapply(entries, function(en) {
         en$diff <- as.character(en$diff %||% character(0))
+        sub_tag <- if (isTRUE(en$.sub)) {
+          "<span class='text-muted'>[\u5B50\u4EE3\u7406\u5206\u8D26]</span> "
+        } else {
+          ""
+        }
         shiny::tags$div(style = "border-bottom:1px solid #eee;padding:8px 2px;",
           shiny::HTML(sprintf(
-            "<b>%s</b> <code>%s</code>\uFF08%s\uFF09 +%0.f/-%0.f \u884C <span class='text-muted'>%s</span>",
+            "%s<b>%s</b> <code>%s</code>\uFF08%s\uFF09 +%0.f/-%0.f \u884C <span class='text-muted'>%s</span>",
+            sub_tag,
             htmltools::htmlEscape(as.character(en$tool %||% "?")),
             htmltools::htmlEscape(as.character(en$path %||% "?")),
             as.character(en$action %||% "?"),
@@ -841,6 +984,11 @@ dairh_panel_ui <- function(cfg = NULL) {
 
     chat_mod <- NULL
     if (!is.null(client)) {
+      # \u5386\u53F2\u4F1A\u8BDD\u4E0D\u505A\u542F\u52A8\u5265\u56FE\uFF082026-12 \u7528\u6237\u89C4\u5219\uFF09\uFF1A
+      # \u591A\u6A21\u6001\u4F1A\u8BDD\u7684\u56FE\u7247\u5C5E\u4E8E\u6A21\u578B\u4E0A\u4E0B\u6587\uFF0C\u542F\u52A8\u65F6
+      # \u7EDF\u4E00\u5265\u9664\u4F1A\u8BEF\u4F24\uFF08\u5B9E\u6D4B\u8BEF\u5265\u540E\u5DF2\u4ECE ui.jsonl \u5168\u91CF
+      # \u6062\u590D\uFF09\u3002\u5265\u56FE\u4EC5\u4F5C\u624B\u5DE5\u5DE5\u5177\uFF08.dairh_history_strip_images\uFF09\uFF1B
+      # \u65B0\u6BD2\u7531 image_results=off \u4ECE\u6E90\u5934\u963B\u65AD\uFF08show_plot \u6587\u672C\u56DE\u9000\uFF09\u3002
       chat_mod <- shinychat::chat_server(
         "chat",
         client,
@@ -1328,6 +1476,12 @@ dairh_app <- function(cfg = dairh_config_get()) {
         "\u663E\u793A\u601D\u8003\u8FC7\u7A0B\uFF08\u91CD\u5F00\u9762\u677F\u751F\u6548\uFF09",
         value = isTRUE(cfg$show_thinking %||% TRUE)
       ),
+      # 0.11 \u65E0\u89C6\u89C9\u6A21\u5F0F\uFF1A\u7EAF\u6587\u672C\u7AEF\u70B9\uFF08\u5982 strata \u7684\u7EAF\u6587\u672C\u6A21\u578B\uFF09
+      # \u5FC5\u5173\uFF0C\u5426\u5219 show_plot \u7684\u56FE\u7247\u4F1A\u628A\u4F1A\u8BDD\u6BD2\u6B7B\uFF08\u5B9E\u6D4B\uFF09\u3002
+      shiny::checkboxInput("dai_image_results",
+        "\u56FE\u7247\u8FDB\u5BF9\u8BDD\uFF08image_results\uFF1B\u65E0\u89C6\u89C9\u6A21\u578B/\u7EAF\u6587\u672C\u7AEF\u70B9\u52FF\u52FE\u9009\uFF0C\u542F\u7528\u540E\u91CD\u5F00\u9762\u677F\u81EA\u52A8\u9694\u79BB\u542B\u56FE\u5386\u53F2\u4F1A\u8BDD\uFF09",
+        value = isTRUE(cfg$image_results %||% TRUE)
+      ),
       shiny::textInput("dai_bg",
         "\u9762\u677F\u80CC\u666F\u56FE\uFF08\u672C\u5730\u6587\u4EF6\u8DEF\u5F84\u6216 http(s) URL\uFF1B\u7559\u7A7A = \u5185\u7F6E\u591C\u6A31\uFF09",
         value = cfg$bg_image %||% ""
@@ -1375,6 +1529,16 @@ dairh_app <- function(cfg = dairh_config_get()) {
       shiny::numericInput("dai_subagent_steps",
         "\u5B50\u4EE3\u7406\u5355\u8F6E\u786C\u6B65\u6570\uFF08subagent_max_steps\uFF09",
         value = cfg$subagent_max_steps %||% 8, min = 1, max = 60, step = 1
+      ),
+      # 0.11 \u5E76\u884C\u59D4\u6D3E\uFF08swarm\uFF09\uFF1A\u5E76\u53D1\u69FD\u4F4D\uFF08\u672C\u5730\u6A21\u578B\u541E\u5410\u4F1A\u88AB\u5E76\u53D1\u644A\u8584\uFF09+
+      # \u5355\u6B21 fan-out \u5899\u949F\u4E0A\u9650\u3002
+      shiny::numericInput("dai_delegate_conc",
+        "\u5E76\u884C\u59D4\u6D3E\u5E76\u53D1\u69FD\u4F4D\uFF08delegate_concurrency\uFF09",
+        value = cfg$delegate_concurrency %||% 2, min = 1, max = 8, step = 1
+      ),
+      shiny::numericInput("dai_delegate_wall",
+        "\u5E76\u884C\u59D4\u6D3E\u5899\u949F\u4E0A\u9650\u79D2\uFF08delegate_wall_s\uFF0C\u8D85\u65F6\u5B50\u4EE3\u7406\u88AB\u7EC8\u6B62\uFF09",
+        value = cfg$delegate_wall_s %||% 600, min = 30, max = 3600, step = 30
       ),
       shiny::textInput("dai_delegate_model",
         "\u5B50\u4EE3\u7406\u6A21\u578B\uFF08delegate_model\uFF1B\u7559\u7A7A = \u4E3B\u6A21\u578B\uFF0C\u91CD\u5F00\u9762\u677F\u751F\u6548\uFF09",
@@ -1620,6 +1784,14 @@ dairh_settings_observers <- function(input, output, session, cfg, standalone = F
         s <- suppressWarnings(as.integer(input$dai_subagent_steps %||% 8L))
         if (length(s) != 1L || is.na(s) || s < 1L) 8L else s
       },
+      delegate_concurrency = {
+        s <- suppressWarnings(as.integer(input$dai_delegate_conc %||% 2L))
+        if (length(s) != 1L || is.na(s) || s < 1L) 2L else s
+      },
+      delegate_wall_s = {
+        s <- suppressWarnings(as.integer(input$dai_delegate_wall %||% 600L))
+        if (length(s) != 1L || is.na(s) || s < 30L) 600L else s
+      },
       delegate_model = trimws(input$dai_delegate_model %||% ""),
       title_model = trimws(input$dai_title_model %||% ""),
       delegate_provider = trimws(input$dai_delegate_provider %||% ""),
@@ -1628,7 +1800,8 @@ dairh_settings_observers <- function(input, output, session, cfg, standalone = F
       title_provider = trimws(input$dai_title_provider %||% ""),
       title_base_url = trimws(input$dai_title_base_url %||% ""),
       title_api_key_env = trimws(input$dai_title_key_env %||% ""),
-      show_thinking = isTRUE(input$dai_show_thinking)
+      show_thinking = isTRUE(input$dai_show_thinking),
+      image_results = isTRUE(input$dai_image_results)
     )
     if (standalone) {
       shiny::stopApp()

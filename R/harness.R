@@ -44,6 +44,11 @@
   # \u5B50\u4EE3\u7406\u59D4\u6D3E\u65F6\u7EE7\u627F\u7236\u7EA7\u540C\u4E00\u6587\u4EF6\uFF08\u5168\u4F1A\u8BDD\u4E00\u672C\u8D26\uFF09\u3002
   st$changes_file <- file.path(tempdir(), sprintf(
     "dairh-changes-%s-%d.jsonl", format(Sys.time(), "%Y%m%d%H%M%S"), Sys.getpid()))
+  # 0.11 \u4EA4\u63A5\u534F\u8BAE\uFF1Ahandoff \u76EE\u5F55\uFF08\u5DE5\u5355/\u62A5\u544A\u843D\u76D8\uFF0C\u9762\u677F\u4F1A\u8986\u76D6\u4E3A token \u7248\uFF09\uFF1B
+  # progress_file \uFF1D swarm \u5B50\u4EE3\u7406\u7684\u5B9E\u65F6\u8FDB\u5EA6\u6587\u4EF6\uFF08\u5DE5\u5177\u6BCF\u6B65\u8C03\u7528\u65F6\u5237\u65B0\uFF1B
+  # \u4E3B\u4EE3\u7406/CLI \u6052 NULL \u96F6\u5F00\u9500\uFF09\u3002
+  st$handoff_dir <- .dairh_handoff_dir_default()
+  st$progress_file <- NULL
   st
 }
 
@@ -454,6 +459,15 @@ dairh_rewrite_args <- function(args) {
   budget <- state$budget
   over <- !is.null(budget) && is.finite(budget) && state$n_calls >= budget
   state$n_calls <- state$n_calls + 1L
+  # 0.11 swarm \u5B50\u4EE3\u7406\u5B9E\u65F6\u8FDB\u5EA6\uFF1A\u6BCF\u6B65\u8C03\u7528\u5237\u65B0\u8FDB\u5EA6\u6587\u4EF6\uFF08\u7B49\u5F85\u73AF\u8BFB\u5B83\u66F4\u65B0
+  # \u8FDB\u5EA6\u5361\uFF09\uFF1B\u4E3B\u4EE3\u7406/CLI \u65E0\u6B64\u6587\u4EF6\uFF0C\u96F6\u5F00\u9500\u3002
+  if (!is.null(state$progress_file)) {
+    tryCatch(
+      .dairh_progress_write(state$progress_file, "running",
+        n_calls = state$n_calls, budget = state$budget, tool = name),
+      error = function(e) NULL
+    )
+  }
 
   veto <- NA_character_
   gate_dec <- NULL # \u6279\u51C6\u95E8\u51B3\u5B9A\uFF08\u4EC5\u5B9E\u9645\u95EE\u8FC7\u624D\u8BB0 trace\uFF09

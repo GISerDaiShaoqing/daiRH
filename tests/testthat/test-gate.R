@@ -219,6 +219,34 @@ test_that("panel gate handshake works across real processes", {
   expect_identical(px$get_result(), "allow")
 })
 
+# 0.11 regression (real panel): "always allow" was written to allow_env but
+# the ask path never consulted it -- every same-tool call re-carded (user
+# clicked N times, each looked like allow-once; only swarm sub-requests got
+# the list via the scan path). The ask path must short-circuit on a hit.
+test_that("panel ask path honors the session allowlist", {
+  dir <- file.path(tempdir(), paste0("daiRH-gate-allow-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(dir, recursive = TRUE, force = TRUE), add = TRUE)
+
+  cfg <- dairh_config_default()
+  cfg$confirm <- "on"
+  state <- .dairh_new_state(cfg)
+  state$gate <- list(mode = "panel", dir = dir, timeout = 5,
+    tools = c("run_r_code", "create_file"))
+
+  ui <- list(session = NULL, allow_env = new.env(parent = emptyenv()),
+    relay_box = new.env(parent = emptyenv()))
+  ui$allow_env$allow <- "run_r_code"
+  .dairh_harness_env$panel_gate_ui <- ui
+  on.exit(.dairh_harness_env$panel_gate_ui <- NULL, add = TRUE)
+
+  dec <- .dairh_gate_ask("run_r_code", list(code = "1+1"), state)
+  expect_identical(dec, "allow")
+  # no card machinery ran: no request file was created for the hit
+  expect_length(list.files(dir, pattern = "[.]request[.]json$"), 0L)
+})
+
 # 0.10: approval-card note travels to the model (deny -> FAIL text; allow -> prefix)
 test_that("gate result carries user note in FAIL text", {
   r <- .dairh_gate_result("run_r_code", "deny", note = "\u8bf7\u6539\u7528 data.table")
@@ -250,4 +278,210 @@ test_that("harness: deny-with-note lands note in FAIL; allow-with-note prefixes 
     list(path = "a.R"), st)
   expect_true(startsWith(out2, "\uFF08\u7528\u6237\u9644\u8A00\uFF09keep it short"))
   expect_true(grepl("done", out2, fixed = TRUE))
+})
+
+# 2026-12 regression: the relay child had a hard 30-min lifetime and nothing
+# ever restarted it -- after expiry every card button fetched a dead port and
+# the gate silently timed out (real session trace showed two timeouts past the
+# 30-min mark). ensure() must notice a dead handle and spawn a replacement;
+# handles live in an environment (relay_box) because list copies would drop
+# the swap and re-spawn on every ask.
+test_that("gate relay restarts after death and serves decisions", {
+  dir <- file.path(tempdir(), paste0("daiRH-gate-restart-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(dir, recursive = TRUE, force = TRUE), add = TRUE)
+
+  relay1 <- .dairh_gate_relay_start(dir, mins = 240)
+  on.exit(tryCatch(relay1$process$kill(), error = function(e) NULL), add = TRUE)
+  expect_true(nzchar(relay1$url))
+
+  # simulate expiry/crash: kill the child and wait until the OS reaps it
+  tryCatch(relay1$process$kill(), error = function(e) NULL)
+  for (i in 1:100) {
+    if (!relay1$process$is_alive()) break
+    Sys.sleep(0.1)
+  }
+  expect_false(relay1$process$is_alive())
+
+  ui <- list(session = NULL, allow_env = list(allow = character(0)),
+    relay_box = new.env(parent = emptyenv()))
+  expect_true(isTRUE(.dairh_gate_relay_ensure(ui, dir)))
+  expect_true(isTRUE(ui$relay_box$process$is_alive()))
+  expect_true(nzchar(ui$relay_box$url))
+  on.exit(tryCatch(ui$relay_box$process$kill(), error = function(e) NULL),
+    add = TRUE)
+
+  # the replacement relay must actually listen: a raw TCP connect succeeds
+  port <- as.integer(sub(".*:([0-9]+)/.*", "\\1", ui$relay_box$url))
+  expect_true(isTRUE(tryCatch({
+    sc <- suppressWarnings(socketConnection("127.0.0.1", port,
+      open = "r+", timeout = 5))
+    close(sc)
+    TRUE
+  }, error = function(e) FALSE)))
+
+  # "always" must land its marker BEFORE the decision file so the 0.15s
+  # wait-loop poll can never observe a decision without the promotion marker
+  req <- paste0("GET /decide?id=g-restart-1&what=always HTTP/1.0\r\n",
+    "Host: 127.0.0.1\r\nConnection: close\r\n\r\n")
+  sc <- suppressWarnings(socketConnection("127.0.0.1", port,
+    open = "r+b", timeout = 5))
+  writeBin(charToRaw(req), sc)
+  # keep the socket open until the handler has written both files: closing
+  # early can RST the connection and discard the buffered request before
+  # httpuv's background thread dispatches it (nondeterministic both ways)
+  always_f <- file.path(dir, "g-restart-1.always")
+  dec_f <- file.path(dir, "g-restart-1.decision")
+  served <- FALSE
+  for (i in 1:30) {
+    if (file.exists(always_f) && file.exists(dec_f)) { served <- TRUE; break }
+    Sys.sleep(0.1)
+  }
+  invisible(tryCatch(readBin(sc, "raw", n = 8192), error = function(e) raw(0)))
+  close(sc)
+  expect_true(served)
+  expect_true(file.exists(always_f))
+  expect_true(file.exists(dec_f))
+  dec <- tryCatch(
+    trimws(readLines(dec_f, warn = FALSE)[[1]]),
+    error = function(e) ""
+  )
+  expect_identical(dec, "allow")
+})
+
+# 2026-12 regression: wait_direct must survive a relay that is already dead
+# when the wait starts -- first probe restarts it (blocks up to ~20s, callr
+# cold boot) and the decision still resolves. Bare ui: NULL session degrades
+# card inject/clear to swallowed errors.
+test_that("panel wait_direct restarts a dead relay and still resolves", {
+  dir <- file.path(tempdir(), paste0("daiRH-gate-waitrec-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(dir, recursive = TRUE, force = TRUE), add = TRUE)
+
+  id <- "g-waitrec-1"
+  writeLines(jsonlite::toJSON(list(id = id, tool = "run_r_code",
+    agent = "main", summary = "t", pid = 1L, ts = "x"), auto_unbox = TRUE),
+    file.path(dir, paste0(id, ".request.json")))
+
+  # sibling writes the decision ~6s in (the probe's restart happens meanwhile)
+  px <- callr::r_bg(func = function(d, i) {
+    Sys.sleep(6)
+    con <- tryCatch(file(file.path(d, paste0(i, ".decision")), open = "wb"),
+      error = function(e) NULL)
+    if (!is.null(con)) { writeBin(charToRaw("allow"), con); close(con) }
+  }, args = list(d = dir, i = id))
+  on.exit(tryCatch(px$kill(), error = function(e) NULL), add = TRUE)
+
+  # bare ui: NULL session (card inject/clear degrade to swallowed errors) and
+  # an empty relay_box, so the very first probe has to spawn a relay. The ui
+  # is read from the harness env inside wait_direct, so register it there.
+  ui <- list(session = NULL, allow_env = list(allow = character(0)),
+    relay_box = new.env(parent = emptyenv()))
+  .dairh_harness_env$panel_gate_ui <- ui
+  on.exit(.dairh_harness_env$panel_gate_ui <- NULL, add = TRUE)
+  out <- .dairh_gate_panel_wait_direct(dir, id, timeout = 60)
+  expect_identical(as.character(out), "allow")
+  expect_true(isTRUE(ui$relay_box$process$is_alive()))
+  on.exit(tryCatch(ui$relay_box$process$kill(), error = function(e) NULL),
+    add = TRUE)
+})
+
+# 0.11: the card's visible line is a slim count-only brief; the actual diff /
+# code hides in a native <details> block (click-to-expand, no shiny input
+# queue involved). CLI keeps the rich one-line summary.
+test_that("gate brief is a slim count-only line per tool", {
+  expect_identical(
+    .dairh_gate_brief(list(path = "a.R", content = "x\ny\nz"), "create_file"),
+    "a.R\uFF08\u65B0\u5EFA/\u8986\u76D6\uFF0C+3 \u884C\uFF09"
+  )
+  expect_identical(
+    .dairh_gate_brief(list(path = "a.R", old_string = "p\nq", new_string = "r"),
+      "edit_file"),
+    "a.R\uFF08\u7F16\u8F91\uFF0C-2/+1 \u884C\uFF09"
+  )
+  expect_identical(
+    .dairh_gate_brief(list(path = "x-missing.txt"), "delete_file"),
+    "x-missing.txt\uFF08\u5220\u9664\uFF09"
+  )
+  expect_identical(
+    .dairh_gate_brief(list(code = "1+1\n2+2"), "run_r_code"),
+    "\u8FD0\u884C R \u4EE3\u7801\uFF082 \u884C\uFF09"
+  )
+  # unknown tools keep the generic json clip
+  expect_true(grepl("zzz", .dairh_gate_brief(list(x = "zzz"), "list_files"),
+    fixed = TRUE))
+})
+
+test_that("gate detail builds an escaped click-to-expand block", {
+  d <- .dairh_gate_detail(
+    list(path = "a.R", old_string = "keep\n<b>&x", new_string = "keep\ny"),
+    "edit_file")
+  expect_true(startsWith(d, "<details"))
+  expect_true(endsWith(d, "</details>"))
+  expect_true(grepl("\u67E5\u770B\u53D8\u66F4", d, fixed = TRUE))
+  # diff markers present, html escaped (no raw <b> in the pre body)
+  expect_true(grepl("- &lt;b&gt;&amp;x", d, fixed = TRUE))
+  expect_true(grepl("+ y", d, fixed = TRUE))
+  expect_false(grepl("<b>", d, fixed = TRUE))
+  # identical old/new -> nothing to expand
+  expect_identical(
+    .dairh_gate_detail(list(path = "a.R", old_string = "same", new_string = "same"),
+      "edit_file"),
+    ""
+  )
+  # unknown tool -> no block
+  expect_identical(.dairh_gate_detail(list(x = 1), "list_files"), "")
+})
+
+test_that("gate detail covers create/delete/run_r_code", {
+  d <- .dairh_gate_detail(
+    list(path = "n.R", content = paste(rep("line", 50), collapse = "\n")),
+    "create_file")
+  expect_true(grepl("\u67E5\u770B\u5C06\u5199\u5165\u7684\u5185\u5BB9", d, fixed = TRUE))
+  expect_true(grepl("\u5DF2\u622A\u65AD", d, fixed = TRUE))
+
+  dir <- file.path(tempdir(), paste0("daiRH-gate-detail-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(dir, recursive = TRUE, force = TRUE), add = TRUE)
+  writeLines(c("l1", "l2"), file.path(dir, "d.txt"))
+  d2 <- .dairh_gate_detail(list(path = file.path(dir, "d.txt")), "delete_file")
+  expect_true(grepl("\u67E5\u770B\u5C06\u5220\u9664\u7684\u6587\u4EF6\u5F00\u5934", d2, fixed = TRUE))
+  expect_true(grepl("l1", d2, fixed = TRUE))
+  # missing file -> no block
+  expect_identical(
+    .dairh_gate_detail(list(path = file.path(dir, "nope.txt")), "delete_file"), "")
+
+  d3 <- .dairh_gate_detail(list(code = "f <- function(x) x\nf(1)"), "run_r_code")
+  expect_true(grepl("\u67E5\u770B\u5B8C\u6574\u4EE3\u7801", d3, fixed = TRUE))
+  expect_true(grepl("f(1)", d3, fixed = TRUE))
+})
+
+test_that("panel card prefers brief and embeds the detail block", {
+  h <- .dairh_gate_panel_card("g1", "edit_file", "main", "RICH-SUMMARY", "",
+    brief = "a.R\uFF08\u7F16\u8F91\uFF0C-1/+1 \u884C\uFF09",
+    detail = "<details><summary>s</summary>x</details>")
+  expect_true(grepl("<details><summary>s</summary>", h, fixed = TRUE))
+  expect_true(grepl("a.R\uFF08\u7F16\u8F91", h, fixed = TRUE))
+  expect_false(grepl("RICH-SUMMARY", h, fixed = TRUE))
+  # legacy request (no brief/detail) falls back to the rich summary, no block
+  h2 <- .dairh_gate_panel_card("g1", "edit_file", "main", "RICH-SUMMARY", "")
+  expect_true(grepl("RICH-SUMMARY", h2, fixed = TRUE))
+  expect_false(grepl("<details", h2, fixed = TRUE))
+})
+
+test_that("panel request persists brief and detail fields", {
+  dir <- file.path(tempdir(), paste0("daiRH-gate-req-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(dir, recursive = TRUE, force = TRUE), add = TRUE)
+  id <- .dairh_gate_panel_request(dir, "edit_file", "main", "sum",
+    brief = "BRIEF", detail = "<details>D</details>")
+  info <- jsonlite::fromJSON(file.path(dir, paste0(id, ".request.json")),
+    simplifyVector = TRUE)
+  expect_identical(as.character(info$brief), "BRIEF")
+  expect_identical(as.character(info$detail), "<details>D</details>")
+  expect_identical(as.character(info$summary), "sum")
 })

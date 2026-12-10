@@ -110,6 +110,50 @@
       }
       "ok"
     },
+    "/model" = {
+      # 0.11 \u5C3E\uFF1A\u4F1A\u8BDD\u5185\u5207\u4E3B\u6A21\u578B\u2014\u2014\u6539 cfg \u5FEB\u7167\u540E\u8D70 reset \u91CD\u5EFA\u3002
+      # \u65B0 cfg \u6302\u5728\u8FD4\u56DE\u503C\u7684 attr \u4E0A\uFF08"reset" \u7167\u5E38\u547D\u4E2D\u8C03\u7528\u65B9\u5206\u652F\uFF0C
+      # \u8C03\u7528\u65B9\u53D6 attr \u66FF\u6362\u5FEB\u7167\u540E\u518D\u91CD\u5EFA\u2014\u2014\u907F\u5F00\u5217\u8868\u62F7\u8D1D\u5751\uFF09\u3002
+      name <- if (length(parts) > 1L) trimws(paste(parts[-1L], collapse = " ")) else ""
+      if (!nzchar(name)) {
+        cat(sprintf(
+          "  \u5F53\u524D\u6A21\u578B\uFF1A%s\uFF08\u7528\u6CD5\uFF1A/model <\u6A21\u578B\u540D>\uFF0C\u5207\u6362\u540E\u91CD\u5EFA\u4F1A\u8BDD\uFF09\n",
+          cfg$model %||% "?"))
+        "ok"
+      } else {
+        cfg2 <- cfg
+        cfg2$model <- name
+        cat(sprintf("  \u6A21\u578B\u5DF2\u5207\u5230 %s\uFF1B\u4F1A\u8BDD\u91CD\u5EFA\uFF08\u804A\u8BB0\u6E05\u7A7A\uFF09\u3002\n", name))
+        # \u5206\u652F\u5C3E\u663E\u5F0F\u8FD4\u56DE\uFF1A\u5E26 attr \u7684 "reset"\uFF1B\u8C03\u7528\u65B9\u7528
+        # as.character \u5265\u5C5E\u540E\u6BD4\u5BF9\uFF08identical \u8FDE\u5C5E\u6027\u4E00\u8D77\u6BD4\uFF0C\u76F4\u63A5
+        # identical(act,"reset") \u6C38\u4E0D\u547D\u4E2D\u2014\u2014identical \u9677\u9631\u53D8\u4F53\uFF09
+        structure("reset", cfg = cfg2)
+      }
+    },
+    "/effort" = {
+      # 0.7 \u63A8\u7406\u529B\u5EA6\u7684 CLI \u4F1A\u8BDD\u5185\u5207\u6362\uFF08\u9762\u677F\u6709\u201C\u601D\u8003\u201D\u6309\u94AE\uFF0C\u8FD9\u91CC\u8865\u9F50\uFF09\u3002
+      v <- if (length(parts) > 1L) tolower(trimws(parts[[2L]])) else ""
+      cur <- .dairh_norm_effort(cfg$reasoning_effort %||% "")
+      if (!nzchar(v)) {
+        cat(sprintf(
+          "  \u5F53\u524D\u63A8\u7406\u529B\u5EA6\uFF1A%s\uFF08\u7528\u6CD5\uFF1A/effort off|minimal|low|medium|high\uFF09\n",
+          if (!nzchar(cur)) "off" else cur))
+        "ok"
+      } else if (identical(v, "off") || identical(v, "\u5173")) {
+        cfg2 <- cfg
+        cfg2$reasoning_effort <- ""
+        cat("  \u63A8\u7406\u529B\u5EA6\u5DF2\u5207\u5230 off\uFF1B\u4F1A\u8BDD\u91CD\u5EFA\uFF08\u804A\u8BB0\u6E05\u7A7A\uFF09\u3002\n")
+        structure("reset", cfg = cfg2)
+      } else if (v %in% c("minimal", "low", "medium", "high")) {
+        cfg2 <- cfg
+        cfg2$reasoning_effort <- v
+        cat(sprintf("  \u63A8\u7406\u529B\u5EA6\u5DF2\u5207\u5230 %s\uFF1B\u4F1A\u8BDD\u91CD\u5EFA\uFF08\u804A\u8BB0\u6E05\u7A7A\uFF09\u3002\n", v))
+        structure("reset", cfg = cfg2)
+      } else {
+        cat("  \u672A\u77E5\u6863\u4F4D\uFF1A", v, "\uFF08\u53EF\u7528 off|minimal|low|medium|high\uFF09\n", sep = "")
+        "ok"
+      }
+    },
     "/tools" = {
       lt <- dairh_list_tools()
       # 0.7\uFF1A\u4F1A\u8BDD\u5728\u624B\u65F6\u6309\u5F53\u524D\u751F\u6548\u5DE5\u5177\u96C6\u6807\u6CE8\uFF08\u8BA1\u5212\u6A21\u5F0F\u7684\u7269\u7406\u88C1\u526A\u76F4\u89C2\u53EF\u89C1\uFF09
@@ -172,6 +216,8 @@
         "  /plan            \u5207\u6362\u5230\u8BA1\u5212\u6A21\u5F0F\uFF08\u53EA\u8BFB\u8C03\u7814\uFF0C\u5F53\u573A\u751F\u6548\uFF0C\u5BF9\u8BDD\u4FDD\u7559\uFF09\n",
         "  /build           \u5207\u6362\u5230\u6784\u5EFA\u6A21\u5F0F\uFF08\u5168\u5DE5\u5177\uFF0C\u5F53\u573A\u751F\u6548\uFF09\n",
         "  /tools           \u5217\u51FA\u5F53\u524D\u5DE5\u5177\u6E05\u5355\uFF08\u542B\u81EA\u5B9A\u4E49\uFF09\n",
+        "  /model <\u540D>     \u4F1A\u8BDD\u5185\u5207\u6362\u4E3B\u6A21\u578B\uFF08\u91CD\u5EFA\u4F1A\u8BDD\uFF0C\u804A\u8BB0\u6E05\u7A7A\uFF09\n",
+        "  /effort <\u6863>    \u4F1A\u8BDD\u5185\u5207\u63A8\u7406\u529B\u5EA6 off|minimal|low|medium|high\n",
         "  /changes         \u672C\u4F1A\u8BDD\u6587\u4EF6\u53D8\u66F4\u8D26\u672C\uFF08\u65F6\u95F4/\u8DEF\u5F84/\u589E\u5220\u884C\u6570/diff\uFF09\n",
         "  /exit            \u9000\u51FA CLI\n",
         "  \u5176\u5B83\u6587\u5B57\u90FD\u4F5C\u4E3A\u4EFB\u52A1\u53D1\u7ED9 Agent\uFF1B\u5DE5\u5177\u8C03\u7528\u8FC7\u7A0B\u4F1A\u76F4\u63A5\u56DE\u663E\u5728\u63A7\u5236\u53F0\n",
@@ -229,7 +275,11 @@ dairh_cli <- function(cfg = dairh_config_get()) {
         cat("\u518D\u89C1\uFF01\n")
         break
       }
-      if (identical(act, "reset")) {
+      # 0.11 /model /effort\uFF1A\u65B0 cfg \u5FEB\u7167\u6302\u5728\u8FD4\u56DE\u503C\u7684 attr \u4E0A\u2014\u2014
+      # as.character \u5265\u5C5E\u540E\u518D\u6BD4\u5BF9\uFF08identical \u8FDE\u5C5E\u6027\u4E00\u8D77\u6BD4\uFF0C\u76F4\u63A5
+      # identical(act, "reset") \u6C38\u4E0D\u547D\u4E2D\uFF09\uFF0C\u63A5\u4F4F\u65B0 cfg \u540E\u518D\u91CD\u5EFA\u3002
+      if (!is.null(attr(act, "cfg"))) cfg <- attr(act, "cfg")
+      if (identical(as.character(act), "reset")) {
         agent <- tryCatch(dairh_new_agent(cfg), error = function(e) agent)
         st <- attr(agent, ".dairh_state")
         cat("\u5DF2\u5F00\u65B0\u4F1A\u8BDD\uFF1A\u804A\u8BB0\u4E0E\u786C\u9884\u7B97\u5DF2\u91CD\u7F6E\u3002\n")
