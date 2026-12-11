@@ -239,7 +239,10 @@
         trimws(readLines(dec, warn = FALSE)[[1]]),
         error = function(e) NA_character_
       )
-      break
+      # mid-write empty read: keep polling, never break on a partial file
+      # (the writer's fopen->close window exposes a 0-byte decision)
+      if (!is.na(out) && nzchar(out)) break
+      out <- NA_character_
     }
     if (difftime(Sys.time(), t0, units = "secs") >= timeout) break
     tryCatch(later::run_now(poll), error = function(e) Sys.sleep(poll))
@@ -280,15 +283,31 @@
     func = function(d, minutes) {
       # httpuv \u7ECF :: \u8C03\u7528\u81EA\u52A8\u52A0\u8F7D\u547D\u540D\u7A7A\u95F4\uFF08\u5305\u5185\u4EE3\u7801\u7981\u7528 library()\uFF0C
       # R CMD check \u9759\u6001\u626B\u63CF\u4F1A\u62A5 WARNING\uFF0C\u56db\u5E73\u53F0\u540C\u65F6\u547D\u4E2D\uFF09
+      # atomic drop: bare fopen("wb") exposes a 0-byte decision file to the
+      # parent's 0.15s scan loop for the whole fopen->close window; on a
+      # contended CI runner the window stretches until the wait loop reads
+      # "exists but empty" and bails instantly (win/mac red, 2026-12).
+      # tmp+rename never exposes a partial file. Base R only (child closure).
+      atomic_write <- function(path, raw) {
+        tmp <- paste0(path, ".tmp")
+        ok <- tryCatch({
+          con <- file(tmp, open = "wb")
+          writeBin(raw, con)
+          close(con)
+          TRUE
+        }, error = function(e) FALSE)
+        if (!ok) {
+          unlink(tmp, force = TRUE)
+          return(FALSE)
+        }
+        if (!isTRUE(file.rename(tmp, path))) unlink(tmp, force = TRUE)
+        TRUE
+      }
       decide <- function(dir0, id, what) {
         if (!(what %in% c("allow", "deny")) || !nzchar(id) ||
             !grepl("^[A-Za-z0-9-]+$", id)) return(FALSE)
-        con <- tryCatch(file(file.path(dir0, paste0(id, ".decision")),
-          open = "wb"), error = function(e) NULL)
-        if (is.null(con)) return(FALSE)
-        writeBin(charToRaw(what), con)
-        close(con)
-        TRUE
+        atomic_write(file.path(dir0, paste0(id, ".decision")),
+          charToRaw(what))
       }
       srv <- NULL
       port <- 0L
@@ -312,20 +331,14 @@
             # \u4E4B\u95F4\uFF0C\u8BFB\u5230\u51B3\u5B9A\u65F6 .always \u5C1A\u672A\u5199\u51FA \u2192 \u201C\u672C\u4F1A\u8BDD\u603B\u662F\u5141\u8BB8\u201D\u9759\u9ED8
             # \u4E22\u63D0\u5347\u3001\u4E0B\u8F6E\u540C\u5DE5\u5177\u518D\u5F39\u5361\uFF082026-12 \u5B9E\u6D4B\u7B2C 4 \u8F6E\u53EF\u7591\u73B0\u573A\uFF09\u3002
             if (always && nzchar(id) && grepl("^[A-Za-z0-9-]+$", id)) {
-              con <- tryCatch(file(file.path(d, paste0(id, ".always")),
-                open = "wb"), error = function(e) NULL)
-              if (!is.null(con)) { writeBin(charToRaw("1"), con); close(con) }
+              atomic_write(file.path(d, paste0(id, ".always")), charToRaw("1"))
             }
             ok <- decide(d, id, if (always) "allow" else what)
             # \u9644\u8A00\uFF08\u53EF\u9009\uFF09\uFF1A\u7528\u6237\u5728\u5361\u7247\u8F93\u5165\u6846\u91CC\u7684\u610F\u89CF\uFF0C
             # \u843D <id>.note \u6587\u4EF6\uFF0C\u7B49\u5F85\u6BB5\u8BFB\u540E\u9644\u8FDB\u5DE5\u5177\u7ED3\u679C/\u62D2\u7EDD\u6587\u672C
             if (ok && nzchar(note)) {
-              con <- tryCatch(file(file.path(d, paste0(id, ".note")),
-                open = "wb"), error = function(e) NULL)
-              if (!is.null(con)) {
-                writeBin(charToRaw(enc2utf8(note)), con)
-                close(con)
-              }
+              atomic_write(file.path(d, paste0(id, ".note")),
+                charToRaw(enc2utf8(note)))
             }
             list(status = 200L, headers = list(
               "Content-Type" = "text/plain",
@@ -338,12 +351,8 @@
       }
       if (is.null(srv)) return("no-port")
       # \u53D1\u5E03\u4E2D\u7EE7 URL\uFF08\u7236\u8FDB\u7A0B\u8F6E\u8BE2\u8FD9\u4E2A\u6587\u4EF6\u62FF\u5730\u5740\uFF09
-      con <- tryCatch(file(file.path(d, "relay-url.txt"), open = "wb"),
-        error = function(e) NULL)
-      if (!is.null(con)) {
-        writeBin(charToRaw(sprintf("http://127.0.0.1:%d/decide", pt)), con)
-        close(con)
-      }
+      atomic_write(file.path(d, "relay-url.txt"),
+        charToRaw(sprintf("http://127.0.0.1:%d/decide", pt)))
       end <- Sys.time() + minutes * 60
       while (Sys.time() < end) {
         # \u95E8\u76EE\u5F55\u88AB\u64A4\uFF08\u9762\u677F onStop\uFF09\u5373\u9000\u51FA\u2014\u2014\u9762\u677F\u5D29\u6E83\u3001onStop \u672A\u8DD1\u7684
@@ -365,8 +374,13 @@
   for (i in 1:200) {
     f <- file.path(dir, "relay-url.txt")
     if (file.exists(f)) {
-      url <- trimws(readLines(f, warn = FALSE)[[1]])
-      break
+      u <- tryCatch(
+        trimws(readLines(f, warn = FALSE)[[1]]),
+        error = function(e) ""
+      )
+      # tolerate an empty mid-write window (foreign writers): keep polling
+      # instead of erroring out of the handshake
+      if (nzchar(u)) { url <- u; break }
     }
     if (!px$is_alive()) break
     Sys.sleep(0.1)
@@ -509,25 +523,33 @@
         trimws(readLines(dec, warn = FALSE)[[1]]),
         error = function(e) NA_character_
       )
-      # \u4E2D\u7EE7\u7684\u201C\u672C\u4F1A\u8BDD\u603B\u662F\u5141\u8BB8\u201D\uFF1A\u51B3\u5B9A=allow \u4E14\u5B58\u5728 .always \u6807\u8BB0
-      # \u2192 \u628A\u5DE5\u5177\u63D0\u8FDB\u4F1A\u8BDD\u7EA7\u653E\u884C\u540D\u5355\uFF08\u540E\u7EED\u8C03\u7528\u4E0D\u518D\u51FA\u5361\uFF09
-      if (identical(out, "allow")) {
-        .dairh_gate_promote_always(ui, dir, id)
-      }
-      # \u9644\u8A00\uFF08\u53EF\u9009\uFF09\uFF1A\u7528\u6237\u5728\u5361\u7247\u8F93\u5165\u6846\u7684\u610F\u89CF\uFF0C\u6302 attr \u5E26\u51FA
-      note_f <- file.path(dir, paste0(id, ".note"))
-      if (file.exists(note_f)) {
-        note_txt <- tryCatch(
-          trimws(paste(readLines(note_f, warn = FALSE, encoding = "UTF-8"),
-            collapse = "\n")),
-          error = function(e) ""
-        )
-        if (nzchar(note_txt)) {
-          out <- paste0(out, "") # \u4FDD\u6301\u5B57\u7B26\u4E32\u578B
-          attr(out, "note") <- note_txt
+      if (is.na(out) || !nzchar(out)) {
+        # mid-write empty read: the writer's fopen->close window exposes a
+        # 0-byte file; breaking here turned an in-flight allow into an
+        # instant "timeout" (CI win/mac red, 2026-12). Keep polling until
+        # the decision lands complete.
+        out <- NA_character_
+      } else {
+        # \u4E2D\u7EE7\u7684\u201C\u672C\u4F1A\u8BDD\u603B\u662F\u5141\u8BB8\u201D\uFF1A\u51B3\u5B9A=allow \u4E14\u5B58\u5728 .always \u6807\u8BB0
+        # \u2192 \u628A\u5DE5\u5177\u63D0\u8FDB\u4F1A\u8BDD\u7EA7\u653E\u884C\u540D\u5355\uFF08\u540E\u7EED\u8C03\u7528\u4E0D\u518D\u51FA\u5361\uFF09
+        if (identical(out, "allow")) {
+          .dairh_gate_promote_always(ui, dir, id)
         }
+        # \u9644\u8A00\uFF08\u53EF\u9009\uFF09\uFF1A\u7528\u6237\u5728\u5361\u7247\u8F93\u5165\u6846\u7684\u610F\u89C1\uFF0C\u6302 attr \u5E26\u51FA
+        note_f <- file.path(dir, paste0(id, ".note"))
+        if (file.exists(note_f)) {
+          note_txt <- tryCatch(
+            trimws(paste(readLines(note_f, warn = FALSE, encoding = "UTF-8"),
+              collapse = "\n")),
+            error = function(e) ""
+          )
+          if (nzchar(note_txt)) {
+            out <- paste0(out, "") # \u4FDD\u6301\u5B57\u7B26\u4E32\u578B
+            attr(out, "note") <- note_txt
+          }
+        }
+        break
       }
-      break
     }
     if (difftime(Sys.time(), t0, units = "secs") >= timeout) break
     # \u5065\u5EB7\u63A2\u9488\uFF1A\u9ED8\u8BA4\u9759\u9ED8\uFF1B\u8BBE DAIRH_GATE_DEBUG=1 \u624D\u843D stderr\uFF08\u6392\u969C\u7528\uFF09
@@ -944,8 +966,19 @@
 .dairh_gate_decide <- function(dir, id, decision) {
   d <- switch(decision, allow = "allow", deny = "deny", NULL)
   if (is.null(d)) return(invisible(FALSE))
-  con <- file(file.path(dir, paste0(id, ".decision")), open = "wb")
-  on.exit(close(con), add = TRUE)
-  writeBin(charToRaw(d), con)
+  # atomic publish: tmp+rename so the wait loops never observe a 0-byte file
+  fin <- file.path(dir, paste0(id, ".decision"))
+  tmp <- paste0(fin, ".tmp")
+  ok <- tryCatch({
+    con <- file(tmp, open = "wb")
+    writeBin(charToRaw(d), con)
+    close(con)
+    TRUE
+  }, error = function(e) FALSE)
+  if (!ok) {
+    unlink(tmp, force = TRUE)
+    return(invisible(FALSE))
+  }
+  if (!isTRUE(file.rename(tmp, fin))) unlink(tmp, force = TRUE)
   invisible(TRUE)
 }

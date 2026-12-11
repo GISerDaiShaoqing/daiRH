@@ -388,6 +388,59 @@ test_that("panel wait_direct restarts a dead relay and still resolves", {
     add = TRUE)
 })
 
+# 2026-12 CI win/mac red root cause, reproduced locally in 0.4s: decision
+# writers create the file then fill it (fopen->writeBin->close exposes a
+# 0-byte window). The old loop broke on the first empty read and returned
+# "timeout" instantly despite a 60s budget (the CI suite ran 26s total, so
+# the wait never spanned its budget). The reader must keep polling until the
+# read is complete; daiRH writers are atomic (tmp+rename), and the tolerance
+# is defense in depth for any foreign writer.
+test_that("wait_direct tolerates a decision file caught mid-write", {
+  has_callr <- requireNamespace("callr", quietly = TRUE)
+  skip_if(!has_callr)
+  dir <- file.path(tempdir(), paste0("daiRH-gate-midwrite-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(dir, recursive = TRUE, force = TRUE), add = TRUE)
+  id <- "g-midwrite-1"
+  writeLines(jsonlite::toJSON(list(id = id, tool = "run_r_code",
+    agent = "main", summary = "t", pid = 1L, ts = "x"), auto_unbox = TRUE),
+    file.path(dir, paste0(id, ".request.json")))
+  # sibling HOLDS the decision file empty for 1.5s then fills it: the wait
+  # loop is guaranteed to observe exists-but-empty at least once
+  px <- callr::r_bg(func = function(d, i) {
+    con <- file(file.path(d, paste0(i, ".decision")), open = "wb")
+    Sys.sleep(1.5)
+    writeBin(charToRaw("allow"), con)
+    close(con)
+  }, args = list(d = dir, i = id))
+  on.exit(tryCatch(px$kill(), error = function(e) NULL), add = TRUE)
+  ui <- list(session = NULL, allow_env = list(allow = character(0)),
+    relay_box = new.env(parent = emptyenv()))
+  .dairh_harness_env$panel_gate_ui <- ui
+  on.exit(.dairh_harness_env$panel_gate_ui <- NULL, add = TRUE)
+  out <- .dairh_gate_panel_wait_direct(dir, id, timeout = 30)
+  expect_identical(as.character(out), "allow")
+  on.exit(tryCatch(ui$relay_box$process$kill(), error = function(e) NULL),
+    add = TRUE)
+})
+
+# same fix, writer side: the R-side decide drops the file atomically, so
+# scanners can never observe a 0-byte decision from daiRH's own writers
+test_that("gate decide drops the decision atomically", {
+  dir <- file.path(tempdir(), paste0("daiRH-gate-atomic-",
+    as.integer(Sys.time()), "-", Sys.getpid()))
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(dir, recursive = TRUE, force = TRUE), add = TRUE)
+  expect_true(isTRUE(.dairh_gate_decide(dir, "g-atomic-1", "allow")))
+  fin <- file.path(dir, "g-atomic-1.decision")
+  expect_true(file.exists(fin))
+  expect_identical(trimws(readLines(fin, warn = FALSE)[[1]]), "allow")
+  expect_false(file.exists(paste0(fin, ".tmp")))
+  # invalid decisions are still ignored
+  expect_false(isTRUE(.dairh_gate_decide(dir, "g-atomic-1", "junk")))
+})
+
 # 0.11: the card's visible line is a slim count-only brief; the actual diff /
 # code hides in a native <details> block (click-to-expand, no shiny input
 # queue involved). CLI keeps the rich one-line summary.
