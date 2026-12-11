@@ -95,12 +95,23 @@ test_that("history strip removes image contents in place, keeps text and ui", {
 # GDI device, which cannot start without a display context (real repro: the
 # background panel -> run_r_code chain failed with "unable to start png()
 # device" while the main session plotted fine). The prelude masks
-# png/jpeg/bmp/tiff with type="cairo" defaults in the eval env.
-test_that("graphics prelude masks raster devices with cairo defaults", {
+# png/jpeg/bmp/tiff in the eval env: directory pre-check + units=px on all
+# platforms; the cairo type override is WINDOWS-ONLY (0.11 follow-up: the
+# macOS CI runner opened the forced-cairo device with no error and no file,
+# while the platform default in the same process rendered fine -- don't
+# perturb platforms the bug never touched).
+test_that("graphics prelude masks raster devices with platform-aware defaults", {
   e <- new.env(parent = .GlobalEnv)
   expect_true(isTRUE(.dairh_graphics_prelude(e)))
   expect_true(is.function(e$png))
-  # masked device actually works and defaults to cairo
+  # type policy: forced cairo on Windows (the GDI rescue); elsewhere the
+  # formal is absent so the platform default (quartz on macOS) stays intact
+  if (identical(.Platform$OS.type, "windows")) {
+    expect_identical(formals(e$png)$type, "cairo")
+  } else {
+    expect_null(formals(e$png)$type)
+  }
+  # masked device actually works on this platform's own default
   f <- file.path(tempdir(), paste0("daiRH-prelude-", Sys.getpid(), ".png"))
   on.exit(unlink(f, force = TRUE), add = TRUE)
   e$f <- f # the local expr evaluates in e: lookups do NOT see the test frame
@@ -109,7 +120,15 @@ test_that("graphics prelude masks raster devices with cairo defaults", {
     graphics::barplot(1:3)
     dev.off()
   }, envir = e)
-  expect_true(file.exists(f) && file.info(f)$size > 0)
+  # on failure, ship the environment facts so the next CI log is conclusive
+  if (!file.exists(f) || identical(file.info(f)$size > 0, FALSE)) {
+    fail(paste0("masked png produced no file; bitmapType=",
+      getOption("bitmapType") %||% "<unset>",
+      " cairo=", isTRUE(capabilities("cairo")),
+      " aqua=", isTRUE(capabilities("aqua")),
+      " devs=", paste(names(dev.list()), collapse = ",")))
+  }
+  expect_true(file.exists(f) && identical(file.info(f)$size > 0, TRUE))
   # units defaults to px (the res-given inches trap) and callers may override
   expect_identical(formals(e$png)$units, "px")
   # missing target directory -> actionable message, not a bare device error

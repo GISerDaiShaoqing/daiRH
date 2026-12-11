@@ -373,21 +373,40 @@
 .dairh_graphics_prelude <- function(env) {
   ok <- tryCatch(isTRUE(capabilities("cairo")), error = function(e) FALSE)
   if (!isTRUE(ok)) return(invisible(FALSE))
+  # cairo forcing is a WINDOWS-only rescue: nested callr children there
+  # default png() to the GDI device, which cannot start without a display
+  # context (0.11 real repro). On macOS/Linux the platform default
+  # (quartz / cairo) renders reliably -- the 0.11 macOS CI runner proved
+  # forcing cairo there regresses: the device opens, no error, no file,
+  # while the platform default in the SAME process works. Minimal
+  # intervention: fix the platform the bug touched, leave the rest on
+  # their native devices.
+  win <- identical(.Platform$OS.type, "windows")
+  mk_call <- function(name, args, units, type) {
+    if (!is.null(type)) args$type <- type
+    args$units <- units
+    fn <- args$filename %||% args$file
+    if (is.null(fn)) fn <- args[[1L]]
+    if (is.character(fn) && length(fn) == 1L && nzchar(fn)) {
+      d <- dirname(fn)
+      if (nzchar(d) && !identical(d, ".") && !dir.exists(d)) {
+        stop("\u76EE\u6807\u76EE\u5F55\u4E0D\u5B58\u5728\uFF1A", d,
+          "\uFF08\u5148 dir.create \u5EFA\u76EE\u5F55\uFF0C\u6216\u76F4\u63A5\u5199\u5230\u5F53\u524D\u76EE\u5F55\uFF09",
+          call. = FALSE)
+      }
+    }
+    do.call(name, args, envir = asNamespace("grDevices"))
+  }
   mk <- function(name) {
     force(name)
-    function(..., units = "px", type = "cairo") {
-      args <- c(list(...), list(units = units, type = type))
-      fn <- args$filename %||% args$file
-      if (is.null(fn)) fn <- args[[1L]]
-      if (is.character(fn) && length(fn) == 1L && nzchar(fn)) {
-        d <- dirname(fn)
-        if (nzchar(d) && !identical(d, ".") && !dir.exists(d)) {
-          stop("\u76EE\u6807\u76EE\u5F55\u4E0D\u5B58\u5728\uFF1A", d,
-            "\uFF08\u5148 dir.create \u5EFA\u76EE\u5F55\uFF0C\u6216\u76F4\u63A5\u5199\u5230\u5F53\u524D\u76EE\u5F55\uFF09",
-            call. = FALSE)
-        }
+    if (win) {
+      function(..., units = "px", type = "cairo") {
+        mk_call(name, list(...), units, type)
       }
-      do.call(name, args, envir = asNamespace("grDevices"))
+    } else {
+      function(..., units = "px") {
+        mk_call(name, list(...), units, NULL)
+      }
     }
   }
   for (nm in c("png", "jpeg", "bmp", "tiff")) {

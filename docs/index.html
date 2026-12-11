@@ -394,7 +394,7 @@
 <div class="section level3">
 <h3 id="无视觉模型image_results011">无视觉模型（image_results，0.11）<a class="anchor" aria-label="anchor" href="#%E6%97%A0%E8%A7%86%E8%A7%89%E6%A8%A1%E5%9E%8Bimage_results011"></a>
 </h3>
-<p>本地部署的纯文本模型（不带视觉）也能用全套绘图流：设置里关掉「图片进对话」后， <code>show_plot</code> 只回<strong>文本</strong>（给出图片文件路径），图片不再注入对话/存档——带图请求 会被这类端点以 400 拒绝，而且带图回合会进会话存档、重开面板重放时反复触发。 绘图代码本身由 run_r_code 子进程执行：子进程已预配 <strong>cairo 型 raster 设备</strong> （嵌套 callr 链里 Windows GDI 设备没有显示环境起不来），并带目标目录预检与 res/units 单位陷阱的修正指引。<strong>历史会话不做启动剥离</strong>（多模态会话的图片属于 模型上下文，界面抽屉里的图照常显示）；需要清理时可用手动工具 <code>.dairh_history_strip_images()</code>，写前自动备份。</p>
+<p>本地部署的纯文本模型（不带视觉）也能用全套绘图流：设置里关掉「图片进对话」后， <code>show_plot</code> 只回<strong>文本</strong>（给出图片文件路径），图片不再注入对话/存档——带图请求 会被这类端点以 400 拒绝，而且带图回合会进会话存档、重开面板重放时反复触发。 绘图代码本身由 run_r_code 子进程执行：<strong>Windows 下</strong>子进程预配 <strong>cairo 型 raster 设备</strong>（嵌套 callr 链里 GDI 设备没有显示环境起不来；macOS/Linux 走 平台默认设备，不强制 cairo），并带目标目录预检与 res/units 单位陷阱的修正指引。<strong>历史会话不做启动剥离</strong>（多模态会话的图片属于 模型上下文，界面抽屉里的图照常显示）；需要清理时可用手动工具 <code>.dairh_history_strip_images()</code>，写前自动备份。</p>
 </div>
 <div class="section level3">
 <h3 id="计划构建模式热切换">计划/构建模式（热切换）<a class="anchor" aria-label="anchor" href="#%E8%AE%A1%E5%88%92%E6%9E%84%E5%BB%BA%E6%A8%A1%E5%BC%8F%E7%83%AD%E5%88%87%E6%8D%A2"></a>

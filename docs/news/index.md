@@ -13,8 +13,11 @@
 - **run_r_code 绘图掩码 v3（诊断驱动改版）**：真实面板失败定位为**模型代
   码踩雷**而非设备链损坏——trace 铁证：同轮 10×10 三设备全成功，26 秒后
   另一子进程的 jpeg(res=12) 失败且同参在干净链可复现成功。掩码三职责：
-  `type="cairo"` 略过显示环境依赖；`units` 缺省强制 `px`（raster 设备给
-  res 未写 units 时宽高按英寸解释，模型像素思维必踩雷，实测 units=“in”+
+  `type="cairo"` 略过显示环境依赖（**仅 Windows**——0.11 追修：macOS CI
+  实测强制 cairo 型 png 开设备不报错却不落盘，同进程平台默认正常；非
+  Windows 平台不动 `type`，`units` 与目录预检两职责保留全平台）；`units`
+  缺省强制 `px`（raster 设备给 res 未写 units
+  时宽高按英寸解释，模型像素思维必踩雷，实测 units=“in”+
   像素数字=十二万像素宽直接起不来）；**目标目录预检**（不存在的目录只有
   一句裸的 unable to start device 不指路——trace 里 dairh-reg/ 被清理后
   jpeg 直接报错——现在预检报出”目录不存在，先 dir.create 或写到当前目

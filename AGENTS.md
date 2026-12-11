@@ -71,7 +71,7 @@
 | `R/client.R` | provider→ellmer 客户端、模型列表、opencode 会话头（0.9 地板 ellmer ≥ 0.5.1：思考强度单通道 params，api_args 旁路已撤）；0.10 起 `.dairh_aux_cfg` 解析跨网关轻量接入面（delegate/title），usage 挂点带 `base_url` |
 | `R/gate.R` | 批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（mirai worker ⇄ Shiny 主线程），CLI 走终端 y/n，`gate$ask_fn` 可注入自定义后端；超时自动拒绝（向安全侧失败）。卡片可见区只显文件名+行数，变更内容/完整代码进原生 `<details>` 折叠块（0.11，`_brief`/`_detail`）；决策中继子进程由等待段 3s 探针保活（死亡即重启换卡，句柄存 `relay_box` 环境） |
 | `R/harness.R` | 注册表、钩子（拦截/参数改写）、硬预算、trace 写入（harness 核心）；0.10 起工具统一通道在钩子后、执行前挂批准门（trace 记 `gate` 字段） |
-| `R/tools_agent.R` | 内置工具（含 `.dai_path_guard` 路径限制闸；名单与 harness.R 的 `.dairh_builtin_tools()` 保持同步）；run_r_code 子进程带图形预配（`.dairh_graphics_prelude`：cairo 可用时给求值环境掩码默认 `type="cairo"` 的 png/jpeg/bmp/tiff——嵌套 callr 链里 GDI 设备无显示环境起不来，实测主会话正常而子进程 unable to start png() device；capabilities 在 base 不在 grDevices，写 `grDevices::capabilities` 会静默废掉整个掩码）；show_plot 尊重 image_results 无视觉开关 |
+| `R/tools_agent.R` | 内置工具（含 `.dai_path_guard` 路径限制闸；名单与 harness.R 的 `.dairh_builtin_tools()` 保持同步）；run_r_code 子进程带图形预配（`.dairh_graphics_prelude`：**Windows 下**掩码默认 `type="cairo"` 的 png/jpeg/bmp/tiff——嵌套 callr 链里 GDI 设备无显示环境起不来，实测主会话正常而子进程 unable to start png() device；0.11 追修：mac CI 强制 cairo 开设备不报错也不落盘、同进程平台默认正常，**非 Windows 不动 type**，units=px 与目录预检保留全平台；capabilities 在 base 不在 grDevices，写 `grDevices::capabilities` 会静默废掉整个掩码）；show_plot 尊重 image_results 无视觉开关 |
 | `R/agent.R` | 系统提示词、`dairh_new_agent()` 组装 |
 | `R/mode.R` | 计划/构建模式：`.dairh_set_mode()` 热切换核心（复用同一 state env 重建工具集 + `set_system_prompt`/`set_tools` 原地换，trace 记 `mode` 事件）；`.dairh_plan_dropped_tools` 是计划模式物理裁剪清单 |
 | `R/handoff.R` | 结构化交接协议（0.11）：task book（主→子）与 report（子→主）双 schema、progress 进度文件（每子一个，工具每步覆写）、handoff 目录读写、changes 分账 glob/计数（徽章/弹窗合并用） |
@@ -235,6 +235,16 @@ atomic_write，relay-url/.decision/.always/.note 四类全覆盖）；②读端�
 ③复现竞态别靠碰运气，把空窗人为拉长（持文件 1.5s 不写）即可确定性钉死；
 ④诊断"超时"类失败先看墙钟——预算 60s 实际 0.4s 返回，说明走的根本不是
 超时路径，别去调预算。
+
+**Windows 的药方别开成全局处方（0.11 mac CI 追修）**：绘图掩码的 cairo
+强制源于 Windows 嵌套 callr 的 GDI 之坑，第一版却全平台生效——mac CI 实测
+强制 cairo 型 png 开设备不报错也不落盘，而同一进程里平台默认（quartz）
+正常、子进程里 cairo 又正常，主进程 cairo 链路诡异但结论一致：**最小干预
+——只修坏的平台，别让没坏的平台陪着吃药**。规矩：①平台特定的 workaround
+落地时就写平台守卫（`.Platform$OS.type == "windows"`）；②跨平台断言
+（units=px、目录预检）与平台强制（type=cairo）拆成两个闭包签名，
+formals 可直接断言策略；③测试断言带环境自证（失败时 fail() 附
+bitmapType/cairo/aqua/devs），下一份 CI 日志不必再猜。
 
 ## 发布清单
 
