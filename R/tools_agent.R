@@ -433,7 +433,19 @@
         msg_parts <- character(0)
         val <- NULL
         eval_env <- new.env(parent = .GlobalEnv)
-        tryCatch(.dairh_graphics_prelude(eval_env), error = function(e) NULL)
+        # serialization severs the namespace link inside this bare callr child
+        # (verified: exists(".dairh_graphics_prelude") is FALSE there), so the
+        # earlier bare call was silently swallowed by tryCatch and the 0.11
+        # graphics mask never actually ran in THIS process -- dev/CI machines
+        # kept passing only because the platform-default png also happens to
+        # write the file. Resolve through the installed namespace explicitly.
+        prelude <- tryCatch(
+          utils::getFromNamespace(".dairh_graphics_prelude", "daiRH"),
+          error = function(e) NULL
+        )
+        if (is.function(prelude)) {
+          tryCatch(prelude(eval_env), error = function(e) NULL)
+        }
         out <- utils::capture.output(
           val <- tryCatch(
             withCallingHandlers(

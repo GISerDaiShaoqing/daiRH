@@ -538,3 +538,59 @@ test_that("panel request persists brief and detail fields", {
   expect_identical(as.character(info$detail), "<details>D</details>")
   expect_identical(as.character(info$summary), "sum")
 })
+
+# 0.11.1 regression: the relay child is a BARE callr subprocess -- its
+# closure cannot see daiRH-namespace helpers (serialization severs the link;
+# exists() returns FALSE inside the child) and %||% only entered base in
+# R 4.4.0 while DESCRIPTION declares R >= 4.1. On R 4.3.3 the click callback
+# died with "could not find function \"%||%\"" and httpuv swallowed it into a
+# 500 -- every card click silently failed until the timeout (real desktop
+# repro: cards never respond). This test drives the REAL httpuv relay over
+# real HTTP, so any future bare-closure regression (host-R base novelties,
+# namespace helpers used across the wire) fails on CI's old-R runners instead
+# of only on end-user machines.
+test_that("relay child answers real HTTP decisions (bare-closure hygiene)", {
+  skip_if_not_installed("httr2")
+  dir <- tempfile(pattern = "daiRH-relay-http-")
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(dir, recursive = TRUE, force = TRUE), add = TRUE)
+  relay <- tryCatch(.dairh_gate_relay_start(dir, mins = 1),
+    error = function(e) NULL)
+  if (is.null(relay) || !nzchar(relay$url)) {
+    alive <- if (is.null(relay)) NA else isTRUE(relay$process$is_alive())
+    fail(paste0("relay child never published a url; alive=", alive,
+      " (handshake budget 20s)"))
+  }
+  on.exit(
+    tryCatch(.dairh_gate_relay_stop(relay), error = function(e) NULL),
+    add = TRUE
+  )
+  hit <- function(qs) {
+    httr2::req_perform(
+      httr2::req_timeout(httr2::request(paste0(relay$url, "?", qs)), 15))
+  }
+  # allow over real HTTP -> atomic decision file (the card button's path)
+  r <- hit("id=rel-http-1&what=allow")
+  expect_identical(httr2::resp_status(r), 200L)
+  expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
+  expect_identical(trimws(readLines(file.path(dir, "rel-http-1.decision"),
+    warn = FALSE)[[1]]), "allow")
+  # deny with a URL-encoded note -> .decision + .note
+  r <- hit("id=rel-http-2&what=deny&note=fix%20it%20please")
+  expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
+  expect_identical(trimws(readLines(file.path(dir, "rel-http-2.decision"),
+    warn = FALSE)[[1]]), "deny")
+  expect_identical(trimws(readLines(file.path(dir, "rel-http-2.note"),
+    warn = FALSE)[[1]]), "fix it please")
+  # always -> .always marker lands before the allow decision
+  r <- hit("id=rel-http-3&what=always")
+  expect_true(file.exists(file.path(dir, "rel-http-3.always")))
+  expect_identical(trimws(readLines(file.path(dir, "rel-http-3.decision"),
+    warn = FALSE)[[1]]), "allow")
+  # unknown what / illegal id rejected without touching the dir
+  r <- hit("id=rel-http-4&what=banana")
+  expect_identical(httr2::resp_body_string(r), "daiRH-gate-reject")
+  expect_false(file.exists(file.path(dir, "rel-http-4.decision")))
+  r <- hit("id=%24bad%24&what=allow")
+  expect_identical(httr2::resp_body_string(r), "daiRH-gate-reject")
+})

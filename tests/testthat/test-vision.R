@@ -151,4 +151,16 @@ test_that("run_r_code draws a png via the prelude (end-to-end)", {
     "png(\"%s\"); plot(1:3); dev.off()", f), 60)
   expect_true(startsWith(out, "OK"))
   expect_true(file.exists(f) && file.info(f)$size > 0)
+  # 0.11.1: prove the mask actually runs INSIDE this child. The bare callr
+  # closure cannot see the daiRH namespace (serialization severs the link;
+  # the old bare call was silently swallowed by tryCatch, so the mask never
+  # ran in this process and dev/CI kept passing only because the
+  # platform-default png also happens to write the file). The masked png
+  # defaults units="px"; the base device defaults "in" -- printing the
+  # formal inside the child pins the prelude to the only process it was
+  # built for.
+  out <- .dai_run_r_code(paste0(
+    "png(tempfile(fileext=\".png\")); ",
+    "cat(formals(png)$units); dev.off()"), 60)
+  expect_match(out, "px", fixed = TRUE)
 })

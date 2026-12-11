@@ -283,6 +283,15 @@
     func = function(d, minutes) {
       # httpuv \u7ECF :: \u8C03\u7528\u81EA\u52A8\u52A0\u8F7D\u547D\u540D\u7A7A\u95F4\uFF08\u5305\u5185\u4EE3\u7801\u7981\u7528 library()\uFF0C
       # R CMD check \u9759\u6001\u626B\u63CF\u4F1A\u62A5 WARNING\uFF0C\u56db\u5E73\u53F0\u540C\u65F6\u547D\u4E2D\uFF09
+      # bare-child closure hygiene: serialization severs the daiRH namespace
+      # link (verified: exists() on namespace helpers returns FALSE inside a
+      # callr child) and %||% only entered base in R 4.4.0, while DESCRIPTION
+      # declares R >= 4.1. On R 4.3.3 the click callback died with
+      # "could not find function \"%||%\"" and httpuv swallowed it into a 500,
+      # so every card click silently failed until the timeout (desktop repro:
+      # cards never respond, wait runs out). Ship every helper this closure
+      # needs; never rely on host-R base novelties across the wire.
+      or2 <- function(x, y) if (is.null(x) || length(x) == 0L || is.na(x)[1]) y else x
       # atomic drop: bare fopen("wb") exposes a 0-byte decision file to the
       # parent's 0.15s scan loop for the whole fopen->close window; on a
       # contended CI runner the window stretches until the wait loop reads
@@ -322,7 +331,7 @@
       for (pt in sample.int(20000, 50L) + 20000L) {
         srv <- tryCatch(httpuv::startServer("127.0.0.1", pt, list(
           call = function(req) {
-            qs <- req$QUERY_STRING %||% ""
+            qs <- or2(req$QUERY_STRING, "")
             id <- getq(qs, "id")
             what <- getq(qs, "what")
             note <- getq(qs, "note")
