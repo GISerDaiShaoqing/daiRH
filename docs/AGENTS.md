@@ -272,13 +272,34 @@ atomic_write，relay-url/.decision/.always/.note 四类全覆盖）；②读端�
 
 **Windows 的药方别开成全局处方（0.11 mac CI 追修）**：绘图掩码的 cairo
 强制源于 Windows 嵌套 callr 的 GDI 之坑，第一版却全平台生效——mac CI 实测
-强制 cairo 型 png 开设备不报错也不落盘，而同一进程里平台默认（quartz）
+强制 cairo 型 png 开设备不报错却不落盘，而同一进程里平台默认（quartz）
 正常、子进程里 cairo 又正常，主进程 cairo 链路诡异但结论一致：**最小干预
 ——只修坏的平台，别让没坏的平台陪着吃药**。规矩：①平台特定的 workaround
 落地时就写平台守卫（`.Platform$OS.type == "windows"`）；②跨平台断言
 （units=px、目录预检）与平台强制（type=cairo）拆成两个闭包签名， formals
 可直接断言策略；③测试断言带环境自证（失败时 fail() 附
 bitmapType/cairo/aqua/devs），下一份 CI 日志不必再猜。
+
+**裸 callr 子进程闭包必须自带助手（0.11.1 台式机 R 4.3
+批准卡点不动实测）**： 中继是裸 callr 子进程——序列化会切断 daiRH
+命名空间环境链（子进程内
+[`exists()`](https://rdrr.io/r/base/exists.html) 对包内函数一律
+FALSE，不会自动加载包），而其点击回调里用了 `%||%`——该函数 **R 4.4.0
+才进 base**，包却声明 `R (>= 4.1)`。开发机 4.6.1 靠 base 版 `%||%`
+侥幸全绿；台式机 4.3.3 上回调抛 `could not find function "%||%"` 被
+httpuv 吞成 HTTP 500，决定文件永不 落盘——批准卡点了毫无反应、等满 120s
+超时。同根因副案：run_r_code 子进程裸调 `.dairh_graphics_prelude` 一直被
+tryCatch 静默吞，**0.11 绘图掩码从未在目标子进程里生效**——开发机/CI
+全绿只因平台默认 png
+碰巧也能落盘、测试只断言了文件落盘。规矩：①裸子进程闭包用到的每个
+助手要么内联定义（or2/atomic_write 模式）要么显式 `getFromNamespace`
+（需要真包函数时）——绝不裸调命名空间函数、不依赖宿主 R 版本的新 base
+函数（`%||%` 是 R 4.4 新货）；②静默吞错的 tryCatch 叠加”平台默认
+碰巧能用”是掩码失效的完美配方——子进程内机制的生效断言必须在子进程
+里取证（run_r_code 里打 `formals(png)$units` 应为 “px” 而非 “in”）；
+③文件级 mock 永远测不到”序列化跨进程”这一层，子进程服务（中继 HTTP、
+run_r_code 掩码）必须配真子进程 E2E（起真 httpuv、真发决定四态），让 CI
+的老 R runner 替用户先踩雷。
 
 ## 发布清单
 

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">daiRH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.11.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.11.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -30,6 +30,11 @@
       <small>Source: <a href="https://github.com/GISerDaiShaoqing/daiRH/blob/HEAD/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.11.1" id="dairh-0111">daiRH 0.11.1<a class="anchor" aria-label="anchor" href="#dairh-0111"></a></h2>
+<ul><li>修复（R ≤ 4.3 批准卡全部”点不动”）：批准门 httpuv 中继子进程的点击 回调里用了 <code>%||%</code>——该函数 <strong>R 4.4.0 才进入 base</strong>，而本包声明 <code>R (&gt;= 4.1)</code>；且中继是裸 callr 子进程，序列化会切断 daiRH 命名空间 环境链（子进程内 <code><a href="https://rdrr.io/r/base/exists.html" class="external-link">exists()</a></code> 对包内函数一律 FALSE，<code>%||%</code> 的包内定义 同样不可见）。R 4.3.3 真机实测：点击回调抛 <code>could not find function "%||%"</code> 被 httpuv 吞成 HTTP 500，决定文件 永不落盘——批准卡点了毫无反应、等满 120 秒超时；开发机 R 4.6.1 一直 靠 base 版 <code>%||%</code> 侥幸全绿，CI 因 gate 测试全是文件级 mock、从未起过 真中继而漏检。修复：回调所需助手全部内联进子进程闭包（or2，与包内 <code>%||%</code> 同语义）。新增<strong>真中继 HTTP E2E 回归测试</strong>（起真 httpuv 子 进程、真发 allow / deny+附言 / always / 非法参数四态决定并断言 落盘），CI 从此真跑点击→落盘全链路。</li>
+<li>修复（同根因副案）：run_r_code 子进程裸调绘图掩码 <code>.dairh_graphics_prelude</code> 同样被序列化断链——此前一直被 <code>tryCatch</code> 静默吞掉，<strong>0.11 的绘图掩码从未在 run_r_code 子进程里真正生效</strong> （开发机/CI 全绿只因平台默认 png 碰巧也能落盘，测试只断言了文件 落盘而未断言掩码生效）。修复：改经 <code>getFromNamespace</code> 显式取函数 （实验实证子进程内可解析、掩码真跑出 cairo 策略）。run_r_code 端到端 测试新增子进程内 <code>units="px"</code> 生效断言（base 设备默认 <code>"in"</code>、掩码 版才 <code>"px"</code>）——把”掩码确实在目标进程跑”钉进测试。</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.11.0" id="dairh-0110">daiRH 0.11.0<a class="anchor" aria-label="anchor" href="#dairh-0110"></a></h2>
 <ul><li>
