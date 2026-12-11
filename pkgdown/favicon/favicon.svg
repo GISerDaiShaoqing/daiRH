@@ -1,34 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 96 96" width="512" height="512">
-  <!-- daiRH-chan standalone: soft badge background + whale buddy + the panel vector -->
-  <circle cx="32" cy="34" r="30" fill="#eaf4fc"/>
-  <circle cx="32" cy="34" r="30" fill="none" stroke="#cfe7f8" stroke-width="1.5"/>
-  <g transform="translate(-11,-1)">
-    <ellipse cx="6" cy="4" rx="6" ry="3.6" fill="#4fb3e8"/>
-    <path d="M11.5 3.5 L14.5 1 L13.8 4 L14.8 6.2 L11.6 5.2 Z" fill="#4fb3e8"/>
-    <circle cx="2.2" cy="3.2" r="0.9" fill="#0d2b45"/>
-    <path d="M0.5 5.6 q5 1.6 11 -0.2" stroke="#bfe4ff" stroke-width="0.9" fill="none"/>
-    <path d="M6 -0.2 q0.4 -2.2 -1 -3" stroke="#4fb3e8" stroke-width="0.8" fill="none" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="hexg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7C3AED"/>
+      <stop offset="0.55" stop-color="#C026D3"/>
+      <stop offset="1" stop-color="#0891B2"/>
+    </linearGradient>
+    <linearGradient id="bubbleg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FDE68A"/>
+      <stop offset="1" stop-color="#F9A8D4"/>
+    </linearGradient>
+  </defs>
+
+  <!-- rounded hexagon (ellmer-style pointy-top), thick same-color stroke softens corners -->
+  <g stroke="url(#hexg)" stroke-width="26" stroke-linejoin="round" fill="url(#hexg)">
+    <path d="M256 44 L430 141 L430 371 L256 468 L82 371 L82 141 Z"/>
   </g>
-  <path d="M15 35 Q13 12 32 12 Q51 12 49 35 L49 48 Q49 52 45 52 L19 52 Q15 52 15 48 Z" fill="#1f3a5f"/>
-  <path d="M15 36 Q8 46 11 58 Q17 56 19 48 Q19.5 40 17 36 Z" fill="#1f3a5f"/>
-  <path d="M49 36 Q56 46 53 58 Q47 56 45 48 Q44.5 40 47 36 Z" fill="#1f3a5f"/>
-  <path d="M12 46 q-1 7 1 11" stroke="#4fb3e8" stroke-width="2" fill="none" opacity="0.55" stroke-linecap="round"/>
-  <path d="M52 46 q1 7 -1 11" stroke="#4fb3e8" stroke-width="2" fill="none" opacity="0.55" stroke-linecap="round"/>
-  <circle cx="32" cy="33" r="13.5" fill="#ffe8dc"/>
-  <path d="M18.5 33 Q17 14 32 14 Q47 14 45.5 33 Q43.5 28 40 26.5 Q39 30 35.5 31 Q34 27.5 32 27 Q30 27.5 28.5 31 Q25 30 24 26.5 Q20.5 28 18.5 33 Z" fill="#274d78"/>
-  <path d="M31 16 q1 -6 6.5 -7 q-4.5 3 -3.5 7.5" fill="none" stroke="#274d78" stroke-width="2" stroke-linecap="round"/>
-  <path d="M20 21.5 l3.1 -1.75 l3.1 1.75 v3.5 l-3.1 1.75 l-3.1 -1.75 Z" fill="#f0b429"/>
-  <ellipse cx="25.5" cy="36" rx="3" ry="3.8" fill="#2b6cb0"/>
-  <ellipse cx="38.5" cy="36" rx="3" ry="3.8" fill="#2b6cb0"/>
-  <circle cx="24.4" cy="34.6" r="1.1" fill="#fff"/>
-  <circle cx="37.4" cy="34.6" r="1.1" fill="#fff"/>
-  <circle cx="26.6" cy="37.4" r="0.55" fill="#bfe4ff"/>
-  <circle cx="39.6" cy="37.4" r="0.55" fill="#bfe4ff"/>
-  <ellipse cx="21.5" cy="39.8" rx="2.6" ry="1.6" fill="#ffb3c8" opacity="0.8"/>
-  <ellipse cx="42.5" cy="39.8" rx="2.6" ry="1.6" fill="#ffb3c8" opacity="0.8"/>
-  <path d="M29.5 41.2 q2.5 2.2 5 0" stroke="#b4636f" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-  <path d="M23 51 Q32 48.5 41 51 L43.5 62 Q32 65.5 20.5 62 Z" fill="#ffffff"/>
-  <path d="M23 51 Q32 48.5 41 51 L41.7 54.6 Q32 51.6 22.3 54.6 Z" fill="#4fb3e8"/>
-  <path d="M29.6 56 l2.4 -1.35 l2.4 1.35 v2.7 l-2.4 1.35 l-2.4 -1.35 Z" fill="#f0b429"/>
-  <text x="32" y="58.7" font-size="3.2" text-anchor="middle" fill="#7a5200" font-family="sans-serif" font-weight="bold">R</text>
+
+  <!-- sparkle stars -->
+  <g stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" opacity="0.9">
+    <path d="M132 132 v26 M119 145 h26"/>
+    <path d="M388 118 v20 M378 128 h20" opacity="0.75"/>
+    <path d="M118 340 v18 M109 349 h18" opacity="0.7"/>
+  </g>
+
+  <!-- daiRH-chan bust (panel vector) in the old robot's spot; whale buddy dropped by design call (unreadable at logo sizes) -->
+  <g transform="translate(154,70.25) scale(2.75)">
+    <path d="M15 35 Q13 12 32 12 Q51 12 49 35 L49 48 Q49 52 45 52 L19 52 Q15 52 15 48 Z" fill="#1f3a5f"/>
+    <path d="M15 36 Q8 46 11 58 Q17 56 19 48 Q19.5 40 17 36 Z" fill="#1f3a5f"/>
+    <path d="M49 36 Q56 46 53 58 Q47 56 45 48 Q44.5 40 47 36 Z" fill="#1f3a5f"/>
+    <path d="M12 46 q-1 7 1 11" stroke="#4fb3e8" stroke-width="2" fill="none" opacity="0.55" stroke-linecap="round"/>
+    <path d="M52 46 q1 7 -1 11" stroke="#4fb3e8" stroke-width="2" fill="none" opacity="0.55" stroke-linecap="round"/>
+    <circle cx="32" cy="33" r="13.5" fill="#ffe8dc"/>
+    <path d="M18.5 33 Q17 14 32 14 Q47 14 45.5 33 Q43.5 28 40 26.5 Q39 30 35.5 31 Q34 27.5 32 27 Q30 27.5 28.5 31 Q25 30 24 26.5 Q20.5 28 18.5 33 Z" fill="#274d78"/>
+    <path d="M31 16 q1 -6 6.5 -7 q-4.5 3 -3.5 7.5" fill="none" stroke="#274d78" stroke-width="2" stroke-linecap="round"/>
+    <path d="M20 21.5 l3.1 -1.75 l3.1 1.75 v3.5 l-3.1 1.75 l-3.1 -1.75 Z" fill="#f0b429"/>
+    <ellipse cx="25.5" cy="36" rx="3" ry="3.8" fill="#2b6cb0"/>
+    <ellipse cx="38.5" cy="36" rx="3" ry="3.8" fill="#2b6cb0"/>
+    <circle cx="24.4" cy="34.6" r="1.1" fill="#fff"/>
+    <circle cx="37.4" cy="34.6" r="1.1" fill="#fff"/>
+    <circle cx="26.6" cy="37.4" r="0.55" fill="#bfe4ff"/>
+    <circle cx="39.6" cy="37.4" r="0.55" fill="#bfe4ff"/>
+    <ellipse cx="21.5" cy="39.8" rx="2.6" ry="1.6" fill="#ffb3c8" opacity="0.8"/>
+    <ellipse cx="42.5" cy="39.8" rx="2.6" ry="1.6" fill="#ffb3c8" opacity="0.8"/>
+    <path d="M29.5 41.2 q2.5 2.2 5 0" stroke="#b4636f" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <path d="M23 51 Q32 48.5 41 51 L43.5 62 Q32 65.5 20.5 62 Z" fill="#ffffff"/>
+    <path d="M23 51 Q32 48.5 41 51 L41.7 54.6 Q32 51.6 22.3 54.6 Z" fill="#4fb3e8"/>
+    <path d="M29.6 56 l2.4 -1.35 l2.4 1.35 v2.7 l-2.4 1.35 l-2.4 -1.35 Z" fill="#f0b429"/>
+    <text x="32" y="58.7" font-size="3.2" text-anchor="middle" fill="#7a5200" font-family="sans-serif" font-weight="bold">R</text>
+  </g>
+
+  <!-- chat bubble with braces -->
+  <g>
+    <path d="M306 118 q26 -12 52 0 q22 10 22 30 q0 20 -22 30 q-26 12 -52 0 l-4 14 l-6 -16 q-16 -10 -16 -28 q0 -20 26 -30 Z"
+          fill="url(#bubbleg)" stroke="#FFFFFF" stroke-width="6" stroke-linejoin="round"/>
+    <text x="330" y="156" font-family="Consolas, 'Courier New', monospace" font-size="34"
+          font-weight="700" fill="#7C3AED" text-anchor="middle">{ }</text>
+  </g>
+
+  <!-- package name -->
+  <text x="256" y="352" font-family="'Segoe UI', Arial, sans-serif" font-size="86"
+        font-weight="800" fill="#FFFFFF" letter-spacing="2" text-anchor="middle">daiRH</text>
+  <text x="256" y="410" font-family="'Segoe UI', Arial, sans-serif" font-size="26"
+        font-weight="500" fill="#EDE9FE" letter-spacing="1" text-anchor="middle">R agent harness</text>
 </svg>
