@@ -76,7 +76,12 @@
       title generation can run on a <strong>different gateway</strong> than the main model.
       Since 0.12 the local gateway <strong>magpie</strong> is built in (the gateway address is
       discovered automatically, every model is one <code>provider/model</code> id), and
-      <code>dairh_magpie_plugin()</code> registers daiRH on magpie's Agents page.
+      <code>dairh_magpie_plugin()</code> registers daiRH on magpie's Agents page; saved
+      tool- and prompt-related settings apply to the running session on the spot. The
+      same release adds an optional model-based review of tool arguments (fail-open,
+      off by default), a lightweight model for context compaction
+      (<code>compact_model</code>), and a read-only health check for stored sessions
+      (<code>dairh_history_check()</code>).
       Chinese speaker? The
       <a href="../">main documentation is in Chinese</a>.
     </p>
