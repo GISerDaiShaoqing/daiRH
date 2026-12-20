@@ -1,6 +1,7 @@
 # DaiRH \u914D\u7F6E ---------------------------------------------------------------
 # \u914D\u7F6E\u6301\u4E45\u5316\u5728 R_user_dir("daiRH", "config")/config.json\uFF0C
 # provider \u652F\u6301\u9884\u8BBE\uFF1AOllama / DeepSeek / \u667A\u8C31 GLM / Kimi / OpenAI \u517C\u5BB9\u4EFB\u610F\u7AEF\u70B9\u3002
+# 0.12 \u8D77 provider \u53E6\u6709 magpie\uFF08\u672C\u673A LLM \u7F51\u5173\uFF0C\u5730\u5740\u81EA\u52A8\u53D1\u73B0\uFF0C\u89C1 R/magpie.R\uFF09\u3002
 
 dairh_config_dir <- function() {
   dir <- tools::R_user_dir("daiRH", "config")
@@ -133,6 +134,17 @@ DAI_LLM_PRESETS <- list(
   )
 )
 
+# 0.12 \u8BBE\u7F6E\u754C\u9762\u9884\u8BBE\u4E0B\u62C9\u7684\u4E2D\u6027\u521D\u59CB\u9879\uFF1A\u9009\u4E2D\u5B83 = \u4E0D\u6539\u52A8\u3001\u6CBF\u7528\u5F53\u524D\u914D\u7F6E\u3002
+# Shiny \u91CC\u8F93\u5165\u4ECE\u201C\u65E0\u503C\u201D\u53D8\u6210\u521D\u503C\u540C\u6837\u4F1A\u89E6\u53D1 observeEvent\uFF08\u5B9E\u6D4B\uFF09\u2014\u2014\u9ED8\u8BA4\u9009\u4E2D\u7B2C\u4E00\u4E2A\u9884\u8BBE\u7684
+# \u8BDD\uFF0C\u8BBE\u7F6E\u5F39\u7A97\u4E00\u6253\u5F00\u56DE\u586B\u903B\u8F91\u5C31\u628A\u8868\u5355\u51B2\u6210\u8BE5\u9884\u8BBE\uFF1B\u54E8\u5175\u503C\u67E5\u4E0D\u5230\u9884\u8BBE\uFF0Cobserver \u76F4\u63A5\u8FD4\u56DE\u3002
+.dairh_preset_keep <- "__keep__"
+.dairh_preset_keep_label <- function() "\uFF08\u4FDD\u6301\u5F53\u524D\u914D\u7F6E\uFF09"
+
+.dairh_preset_get <- function(key) {
+  if (is.null(key) || length(key) != 1L || is.na(key)) return(NULL)
+  DAI_LLM_PRESETS[[as.character(key)]]
+}
+
 dairh_config_default <- function() {
   list(
     provider = "ollama",
@@ -196,13 +208,25 @@ dairh_config_default <- function() {
     title_provider = "",
     title_base_url = "",
     title_api_key_env = "",
+    # 0.12 \u538B\u7F29\u6458\u8981\u6A21\u578B\uFF1A\u7559\u7A7A = \u4E3B\u6A21\u578B\uFF1B\u586B\u8F7B\u91CF\u6A21\u578B\u7701\u989D\u5EA6\uFF08\u6458\u8981\u662F\u4E00\u6B21\u771F\u5B9E\u8BF7\u6C42\uFF0C\u8D26\u672C\u6309\u6A21\u578B\u5206\u8D26\uFF09\u3002
+    # compact_provider / compact_base_url / compact_api_key_env \u662F\u6458\u8981\u7684\u7B2C\u4E8C\u5957\u63A5\u5165\u9762\uFF08\u7559\u7A7A = \u8DDF\u4E3B\u7F51\u5173\uFF09\u3002
+    compact_model = "",
+    compact_provider = "",
+    compact_base_url = "",
+    compact_api_key_env = "",
+    # 0.12 \u5DE5\u5177\u53C2\u6570 LLM \u5BA1\u67E5\uFF08\u9ED8\u8BA4\u5173\uFF09\uFF1A\u5F00\u4E86\u4E4B\u540E\u540D\u5355\u5185\u7684\u5DE5\u5177\u6267\u884C\u524D\u591A\u95EE\u4E00\u6B21\u6A21\u578B\uFF0C\u5224\u5371\u9669\u5C31\u62E6\u622A\u3001
+    # \u7406\u7531\u56DE\u7ED9\u6A21\u578B\u3002review_model \u7559\u7A7A = \u4E3B\u6A21\u578B\uFF1Breview_tools \u7559\u7A7A = \u5199/\u6267\u884C\u56DB\u7C7B\uFF08\u9017\u53F7\u5206\u9694\u53EF\u6539\uFF09\u3002
+    review = FALSE,
+    review_model = "",
+    review_tools = "",
     # 0.9 \u601D\u8003\u8FC7\u7A0B\u5C55\u793A\u5F00\u5173\uFF1A\u5173 = \u9762\u677F\u4E0D\u6E32\u67D3\u6298\u53E0\u601D\u8003\u5757\uFF08shinychat \u7684
     # show_thinking_after_s \u8D1F\u503C\u901A\u9053\uFF09\uFF1B\u91CD\u5F00\u9762\u677F\u751F\u6548\u3002
     show_thinking = TRUE,
     # 0.11 \u65E0\u89C6\u89C9\u6A21\u5F0F\uFF1Aimage_results=off \u65F6 show_plot \u53EA\u56DE\u6587\u672C\uFF08\u56FE\u7247\u4E0D\u8FDB
     # \u5BF9\u8BDD/\u5B58\u6863\uFF09\u2014\u2014\u7EAF\u6587\u672C\u7AEF\u70B9\uFF08\u5982 strata \u7684\u7EAF\u6587\u672C\u6A21\u578B\uFF09\u5FC5\u5173\uFF0C
     # \u5426\u5219\u4E0B\u6B21\u8BF7\u6C42\u5E8F\u5217\u5316\u56FE\u7247\u88AB\u62D2\u3001\u4F1A\u8BDD\u88AB\u6BD2\uFF08\u5B9E\u6D4B\uFF09\uFF1B\u9762\u677F
-    # \u542F\u52A8\u65F6\u81EA\u52A8\u9694\u79BB\u542B\u56FE\u5386\u53F2\u4F1A\u8BDD\uFF08\u89C1 app_shiny \u7684 quarantine\uFF09\u3002
+    # \u4FDD\u5B58\u540E\u91CD\u5F00\u9762\u677F\u751F\u6548\u3002\u5386\u53F2\u4F1A\u8BDD\u4E0D\u505A\u542F\u52A8\u5265\u79BB\uFF08\u591A\u6A21\u6001\u4F1A\u8BDD\u7684\u56FE\u7247\u5C5E\u4E8E\u6A21\u578B\u4E0A\u4E0B\u6587\uFF0C
+    # \u8BEF\u5265\u4F1A\u4E22\u5386\u53F2\u56FE\uFF09\uFF0C\u5265\u56FE\u4EC5\u4FDD\u7559\u4E3A\u624B\u52A8\u5DE5\u5177 .dairh_history_strip_images\u3002
     image_results = TRUE
   )
 }
@@ -233,7 +257,10 @@ dairh_config_default <- function() {
 .dairh_norm_provider <- function(p) {
   if (is.null(p) || !length(p) || is.na(p)) return("ollama")
   p <- tolower(trimws(as.character(p)[[1]]))
-  if (p %in% c("ollama", "openai_compatible", "openai", "anthropic")) return(p)
+  if (p %in% c("ollama", "openai_compatible", "openai", "anthropic", "magpie")) return(p)
+  # 0.12 magpie \u672C\u5730\u7F51\u5173\uFF1A\u5355\u72EC\u4E00\u4E2A\u89C4\u8303\u503C\uFF08\u5730\u5740\u81EA\u52A8\u53D1\u73B0\uFF0C\u89C1 R/magpie.R\uFF09\uFF1B
+  # \u653E\u5728 chat/openai \u7684\u5BBD\u677E\u5339\u914D\u4E4B\u524D\uFF0C\u514D\u5F97\u7F51\u5173\u6A21\u677F id \u91CC\u5E26\u8FD9\u4E9B\u8BCD\u65F6\u88AB\u62A2\u8D70
+  if (grepl("magpie", p, fixed = TRUE)) return("magpie")
   # \u7F51\u5173\u6A21\u677F id \u4E5F\u80FD\u76F4\u63A5\u586B\uFF1Aopencode-go-chat/messages/responses \u81EA\u52A8\u5F52\u4E00
   if (grepl("messages", p, fixed = TRUE) || grepl("anthropic", p, fixed = TRUE)) {
     return("anthropic")
@@ -243,7 +270,7 @@ dairh_config_default <- function() {
   if (grepl("chat", p, fixed = TRUE) || grepl("openai", p, fixed = TRUE)) {
     return("openai_compatible")
   }
-  stop("\u672A\u77E5\u7684 provider: ", p, "\uFF08\u5E94\u4E3A ollama / openai_compatible / openai / anthropic\uFF09", call. = FALSE)
+  stop("\u672A\u77E5\u7684 provider: ", p, "\uFF08\u5E94\u4E3A ollama / openai_compatible / openai / anthropic / magpie\uFF09", call. = FALSE)
 }
 
 .dairh_norm_run_mode <- function(m) {

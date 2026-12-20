@@ -906,6 +906,9 @@ dairh_agent_tools <- function(cfg = dairh_config_get(), state = .dairh_new_state
 
   # \u6DF1\u5EA6\u9501\uFF1A\u5B50\u4EE3\u7406\u6784\u5EFA\u5DE5\u5177\u96C6\u65F6\u6392\u9664 delegate_task\uFF08cfg$allow_subagent \u518D\u5173\u4E00\u5C42\u95F8\uFF09
   if (length(exclude)) final <- final[setdiff(names(final), exclude)]
+  # 0.12 \u5BA1\u67E5\u94A9\u5B50\u968F\u5DE5\u5177\u96C6\u540C\u6B65\uFF08R/review.R\uFF09\uFF1A\u4E3B\u5BF9\u8BDD\u3001\u5B50\u4EE3\u7406\u3001\u70ED\u5207\u6362\u3001\u4FDD\u5B58\u540E\u7684\u5373\u65F6\u5E94\u7528
+  # \u90FD\u7ECF\u7531\u8FD9\u91CC\u6784\u5EFA\u5DE5\u5177\u96C6\uFF0C\u94A9\u5B50\u95ED\u5305\u5929\u7136\u62FF\u5230\u6700\u65B0 cfg\uFF1Breview \u5173 = \u79FB\u9664\u3002
+  .dairh_review_sync(cfg)
   attr(final, ".dairh_state") <- state
   final
 }

@@ -1,3 +1,79 @@
+# daiRH 0.12.0
+
+* **工具与提示词类设置保存后即时生效**：面板里保存设置时，`image_results`、
+  `allow_edit` / `allow_run`、`restrict_paths`、`allow_subagent` /
+  `subagent_max_steps`、`max_steps`、`review`、`system_prompt_extra`、`project_brief`
+  当场换到运行中的会话上——与计划/构建热切换同一机制：同一 state env 原地重建
+  工具集与系统提示词，对话与计数都不丢；面板上切到的模式优先于新配置里的默认值。
+  会话正在回复时不碰，退回"重开面板生效"；模型、网关、思考强度、批准门仍需重开
+  面板，提示语据此分成两句。
+* **工具参数 LLM 审查**（`review`，默认关）：名单内工具（默认写/执行四类）执行前
+  先把"工具名 + 参数"发给一个模型判一次，判危险就拦截、理由作为工具结果回给模型
+  （走 pre_tool 钩子通道，trace 记 `veto = hook:__dairh_review`）；`review_model`
+  留空 = 主模型。定位是辅助：审查请求失败、超时（10 秒）、回话看不懂、协议不支持
+  一律放行；钩子随工具集同步，主对话与子代理同一口径；只支持有 Chat Completions
+  入口的端点。实测：删 `~/.ssh/id_rsa`、`rm -rf ~/Documents` 被拦，普通编辑放行。
+* 设置页：API Key 直填时提示"会明文保存在本机 config.json"，并指出环境变量这条路。
+
+* **压缩摘要可走轻量模型**（`compact_model`）：上下文压缩是一次真实的模型请求，
+  此前只会用主模型。现在与 `title_model` / `delegate_model` 同一套接入面：填轻量
+  模型即换它做摘要（换模型时不再下发思考强度），`compact_provider` /
+  `compact_base_url` / `compact_api_key_env` 可指向第二套网关；用量账本按模型
+  分账，trace 的 compact 事件记下实际使用的模型。面板按钮与 CLI `/compact`
+  共用，设置页四个字段都有。
+* **历史会话体检 `dairh_history_check()`**：只读地逐行校验会话存档能否被 ellmer
+  重放（面板打开历史会话时做的事），报出哪些会话的哪几行打不开。默认不动任何
+  文件；`repair = TRUE` 只修"version 被存成整数/字符串"这一类——修前留
+  `turns.jsonl.pre-repair.bak` 备份、修完的行再过一遍校验器才落盘，会话里另有
+  问题的整卷跳过。面板启动时不做任何自动改写。写回格式与 shinychat 自己的
+  序列化逐字节一致（对开发机全部存档行实测）。
+
+* **magpie 本地网关支持**：`provider` 新增规范值 `magpie`——走 magpie
+  （github.com/yetone/magpie，MIT）的 OpenAI 兼容入口。`base_url` 留空 =
+  自动发现网关地址：依次读官方环境变量 `MAGPIE_ADDR`、magpie 配置里的端口、
+  网关启动记录的地址，都读不到才退回公开默认地址 `127.0.0.1:3425`；全程只读
+  本地文件、不发网络请求、永不报错。`api_key` 留空 = 公开占位符（不是密钥）。
+  不做成静态预设，是因为 magpie 默认端口 3425 在 Windows 上常落进系统保留段、
+  被迫改掉——写死地址的预设必填错，所以每次构造客户端时才解析，换端口后
+  重开面板即生效。设置里从别的 provider 切到 magpie 时自动清空 `base_url`
+  （旧网关不会继续收到请求），并在表单下方显示当前解析出的地址。本机实测：
+  列模型、单轮对话、并行工具调用（list_files + run_r_code）全链路通过。
+* **让 daiRH 出现在 magpie 的 Agent 页**：新增 `dairh_magpie_plugin()`，按本机
+  的配置文件路径与包目录生成 Agent 插件 `dairh.agent.js`，并给出待执行的
+  `magpie plugin add <路径>`。登记后在 magpie 里给 daiRH 选模型，magpie 会把
+  `provider = "magpie"`、`model`、daiRH 专属的网关 key 与占位值
+  `base_url = "auto"` 写进 config.json（`auto` 与留空同义）；切回自己的模型
+  或断开时原样还原。写占位值而非空串，是因为旧 provider 的地址必须被盖掉，
+  而插件宿主未必把空值落盘。插件按官方文档声明 `dir`（包目录，用来表明
+  "已安装"），并避开 `?.` / `??`——它跑在 magpie 自带的 JS 引擎里，不必赌
+  新语法的支持。本函数只写插件文件：不执行外部命令，不读写 magpie 的配置。
+* 修复（0.6 起即存在）："列出模型"对 base_url 以 `/v1` 结尾的端点打错路径。
+  `httr2::req_url_path()` 是**替换**路径而非追加，`/v1` 被吃掉，请求落到
+  `{host}/models` 而 404——OpenCode Go、qwen 等预设、Ollama 的 /v1 回落，以及
+  任何 base_url 以 `/v1` 收尾的自填端点均中招（DeepSeek 这类 base 不带 /v1 的
+  不受影响）。改为手工拼接路径；magpie 的回环网关测试一上来就把它揪了出来。
+* 修复：设置界面一打开就被冲成 Ollama。预设下拉默认选中第一项，而 Shiny 在
+  输入从无值变成初值时同样触发回填（实测）——已保存的配置一进设置就被改写，
+  此时直接保存就会把它写进 config.json。下拉改为以中性项「（保持当前配置）」
+  开头，`shiny::testServer` 回归测试钉住这一行为。
+* **历史会话写回防线**：剥图工具 `.dairh_history_strip_images` 写回前把
+  recorded 的 `version` 归一为 double 1，并用 ellmer 自己的重放校验器逐行
+  自检——改写后打不开的行绝不落盘（整文件跳过并告警）。根因是 ellmer 的
+  `check_recorded()` 要求 `identical(version, 1)`：整数 `1L` 打印出来一模一样，
+  却被判 "Unsupported version 1."，曾让历史会话整卷打不开。测试夹具同步换成
+  `ellmer::contents_record()` 的真对象——旧夹具是手写的假结构（`version = 1L`），
+  还把"校验通过"断言成了正确答案。
+* 文案与卫生：移除 image_results 复选框旁"重开面板自动隔离含图历史会话"的
+  残留承诺（该行为早已取消，剥图是手动工具）；`harness.R` 头注释的内置工具数
+  8 → 13；README 路线图移除已发布的"子代理并发委派"；R 源与测试里的字面
+  非 ASCII 统一转义。
+* **视觉资产换新**：包 logo、站点 favicon 全套、面板默认吉祥物换成新的人物立绘
+  （同一份素材派生）——六边形壳、星光与字标不动，只换人物，`{ }` 气泡缩小挪到
+  右上角。面板吉祥物由手绘内联 SVG 改为圆形头像（`inst/figures/mascot.png`，
+  data URI 内联、进程内只编一次；找不到文件时标题只剩文字与包 logo），`cfg$mascot`
+  仍可换成外部图片。整套资产改由 `dev/make_logo.R` 从一张源图生成，多份拷贝不再
+  手工同步。
+
 # daiRH 0.11.1
 
 * 修复（R ≤ 4.3 批准卡全部"点不动"）：批准门 httpuv 中继子进程的点击

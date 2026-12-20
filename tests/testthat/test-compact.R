@@ -88,6 +88,80 @@ test_that("compact: summary -> set_turns rehydration + budget reset + trace", {
   expect_equal(as.numeric(ln$summary_chars), nchar("SUMMARY-BODY"))
 })
 
+# 0.12: the summary is one real request -- compact_model lets it run on a cheap
+# model, with the same cross-gateway surface the title/delegate models have.
+test_that("compact_model sends the summary to the lighter model", {
+  tmp <- file.path(tempdir(), paste0("dairh-cpt-model-", Sys.getpid()))
+  dir.create(tmp, recursive = TRUE, showWarnings = FALSE)
+  withr::defer(unlink(tmp, recursive = TRUE, force = TRUE))
+  withr::local_options(daiRH.trace_dir = tmp)
+  seen <- new.env(parent = emptyenv())
+  seen$cfg <- NULL
+  testthat::local_mocked_bindings(
+    dairh_client = function(cfg = dairh_config_get(), system_prompt = NULL) {
+      seen$cfg <- cfg
+      list(chat = function(prompt) "SUMMARY-BODY")
+    },
+    .package = "daiRH"
+  )
+  turns <- list(ellmer::Turn(role = "user",
+    contents = list(ellmer::ContentText(text = "long work here"))))
+  agent <- function() .dairh_test_fake_agent(turns)
+  base <- dairh_config_default()
+  base$model <- "big-model"
+  base$reasoning_effort <- "high"
+  base$temperature <- 0.4
+
+  # blank = the main model with the main parameters
+  .dairh_compact_turns(agent(), base)
+  expect_identical(seen$cfg$model, "big-model")
+  expect_identical(seen$cfg$reasoning_effort, "high")
+  # the same name as the main model is not a switch
+  .dairh_compact_turns(agent(), utils::modifyList(base, list(compact_model = "big-model ")))
+  expect_identical(seen$cfg$model, "big-model")
+  expect_identical(seen$cfg$reasoning_effort, "high")
+
+  # set and different: the lighter model, and no reasoning effort for a summary
+  res <- .dairh_compact_turns(agent(), utils::modifyList(base, list(compact_model = "small-model")))
+  expect_identical(seen$cfg$model, "small-model")
+  expect_identical(seen$cfg$reasoning_effort, "")
+  expect_identical(seen$cfg$temperature, 0.4)
+  expect_identical(res$model, "small-model")
+  p <- list.files(tmp, pattern = "^trace-.*[.]jsonl$", full.names = TRUE)
+  p <- p[order(file.info(p)$mtime, decreasing = TRUE)][[1]]
+  tl <- readLines(p, warn = FALSE)
+  ln <- jsonlite::parse_json(tl[[length(tl)]])
+  expect_identical(ln$model, "small-model")
+
+  # second gateway for the summary: same six flat fields as delegate/title
+  cross <- utils::modifyList(base, list(compact_model = "gemma4:12b",
+    compact_provider = "ollama", compact_base_url = "http://localhost:11434",
+    compact_api_key_env = "DAIRH_COMPACT_KEY"))
+  withr::local_envvar(DAIRH_COMPACT_KEY = "k")
+  .dairh_compact_turns(agent(), cross)
+  expect_identical(seen$cfg$provider, "ollama")
+  expect_identical(seen$cfg$base_url, "http://localhost:11434")
+  expect_true(is.na(seen$cfg$temperature))
+  expect_identical(seen$cfg$api_key_env, "DAIRH_COMPACT_KEY")
+})
+
+test_that("compact fields round-trip through config.json", {
+  cfg_path <- file.path(tempdir(), paste0("dairh-cpt-cfg-", Sys.getpid(), ".json"))
+  withr::defer(unlink(cfg_path, force = TRUE))
+  withr::local_options(daiRH.config_path = cfg_path)
+  got <- dairh_config_set(compact_model = "small-model", compact_provider = "magpie",
+    compact_base_url = "", compact_api_key_env = "DAIRH_COMPACT_KEY")
+  expect_identical(dairh_config_get()[c("compact_model", "compact_provider",
+    "compact_base_url", "compact_api_key_env")],
+    list(compact_model = "small-model", compact_provider = "magpie",
+      compact_base_url = "", compact_api_key_env = "DAIRH_COMPACT_KEY"))
+  # and the settings form offers the field with the saved value in it
+  html <- as.character(daiRH:::.dairh_settings_fields(dairh_config_get()))
+  expect_match(html, 'id="dai_compact_model"', fixed = TRUE)
+  expect_match(html, 'id="dai_compact_key_env"', fixed = TRUE)
+  expect_match(html, 'value="small-model"', fixed = TRUE)
+})
+
 test_that("summarizer failure propagates to caller (panel/CLI handle display)", {
   a <- .dairh_test_fake_agent(list(
     ellmer::Turn(role = "user",

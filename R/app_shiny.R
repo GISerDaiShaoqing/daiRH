@@ -183,15 +183,14 @@
   NULL
 }
 
-# 0.11 \u65E0\u89C6\u89C9\u6A21\u5F0F\u7684\u5386\u53F2\u81EA\u6108\uFF08\u539F\u5730\u5265\u56FE\u7248\uFF0C\u66FF\u4EE3\u65E9\u671F\u9694\u79BB\u65B9\u6848\uFF09\uFF1A
-# image_results=off \u65F6\u5265\u9664\u5386\u53F2\u4F1A\u8BDD turns.jsonl \u91CC\u7684\u56FE\u7247\u5185\u5BB9
-# \uFF08\u4FDD\u7559\u6587\u672C\u4E0E\u8F6E\u6B21\uFF09\uFF1Bui.jsonl \u4E0D\u52A8\u2014\u2014\u62BD\u5C49\u91CC\u56FE\u7247\u7167\u5E38
-# \u663E\u793A\uFF08\u4EBA\u770B\u5F97\u89C1\uFF0C\u6A21\u578B\u8BFB\u4E0D\u5230\uFF09\u3002\u5B58\u6863\u884C\u6309 seq \u952E\u63A7
-# \u5FEB\u7167\uFF08\u91CD\u653E\u7F3A\u5931\u88AB\u9759\u9ED8\u8FC7\u6EE4\uFF09\uFF0C\u884C\u5185\u624B\u672C\u5B89\u5168\uFF1B\u5242\u9664
-# \u4EC5\u9650 class=ellmer::ContentImageInline \u8282\u70B9\uFF0C\u5E76\u5730\u7D27\u7F29\uFF08\u539F\u6709
-# null \u5B57\u6BB5\u4E0D\u52A8\uFF09\uFF1B\u524D\u7F6E\u6761\u4EF6\u540C\u7EED\u63A5\u626B\u63CF\u4E00\u6837 recursive
-# \uFF08shinychat \u5E93\u7ED3\u6784 conversations/<origin>/<scope>/c_*/\uFF0C\u975E\u9012\u5F52
-# \u626B\u4E0D\u5230\u4F1A\u8BDD\u2014\u2014\u5B9E\u6D4B\u6559\u8BAD\uFF09\u3002
+# \u5386\u53F2\u4F1A\u8BDD\u5265\u56FE\uFF08\u624B\u52A8\u5DE5\u5177\uFF0C\u4E0D\u968F\u9762\u677F\u542F\u52A8\u8FD0\u884C\uFF09\uFF1Aimage_results=off \u65F6\u53EF\u5265\u9664\u5386\u53F2\u4F1A\u8BDD
+# turns.jsonl \u91CC\u7684\u56FE\u7247\u5185\u5BB9\uFF08\u4FDD\u7559\u6587\u672C\u4E0E\u8F6E\u6B21\uFF09\uFF1Bui.jsonl \u4E0D\u52A8\u2014\u2014\u62BD\u5C49\u91CC\u56FE\u7247\u7167\u5E38\u663E\u793A
+# \uFF08\u4EBA\u770B\u5F97\u89C1\uFF0C\u6A21\u578B\u8BFB\u4E0D\u5230\uFF09\u3002\u5B58\u6863\u884C\u6309 seq \u952E\u63A7\u5FEB\u7167\uFF08\u91CD\u653E\u7F3A\u5931\u88AB\u9759\u9ED8\u8FC7\u6EE4\uFF09\uFF0C\u884C\u5185\u624B\u672F\u5B89\u5168\uFF1B
+# \u5265\u9664\u4EC5\u9650 class=ellmer::ContentImageInline \u8282\u70B9\u5E76\u5C31\u5730\u7D27\u7F29\uFF08\u539F\u6709 null \u5B57\u6BB5\u4E0D\u52A8\uFF09\uFF1B
+# \u524D\u7F6E\u6761\u4EF6\u540C\u7EED\u63A5\u626B\u63CF\u4E00\u6837 recursive\uFF08shinychat \u5E93\u7ED3\u6784 conversations/<origin>/<scope>/c_*/\uFF0C
+# \u975E\u9012\u5F52\u626B\u4E0D\u5230\u4F1A\u8BDD\u2014\u2014\u5B9E\u6D4B\u6559\u8BAD\uFF09\u3002\u4E0D\u505A\u542F\u52A8\u81EA\u52A8\u5265\u79BB\uFF1A\u591A\u6A21\u6001\u4F1A\u8BDD\u7684\u56FE\u7247\u5C5E\u4E8E\u6A21\u578B\u4E0A\u4E0B\u6587\uFF0C
+# \u8BEF\u5265\u4F1A\u4E22\u5386\u53F2\u56FE\u30020.12 \u5199\u56DE\u9632\u7EBF\uFF1A\u628A recorded \u7684 version \u5F52\u4E00\u4E3A double 1\uFF0C\u5E76\u7528 ellmer \u7684\u91CD\u653E\u6821\u9A8C\u5668
+# \u9010\u884C\u81EA\u68C0\u2014\u2014\u6539\u5199\u540E\u6253\u4E0D\u5F00\u7684\u884C\u7EDD\u4E0D\u843D\u76D8\u3002
 .dairh_history_has_images <- function(dir) {
   for (f in c(file.path(dir, "turns.jsonl"), file.path(dir, "ui.jsonl"))) {
     if (!file.exists(f)) next
@@ -217,6 +216,34 @@
   list(v = children, hit = hit)
 }
 
+# \u628A\u5B58\u6863\u91CC\u7684 recorded \u5BF9\u8C61\u7684 version \u5F52\u4E00\u4E3A\u6807\u91CF double 1\uFF08\u9012\u5F52\uFF0C\u8FD4\u56DE\u4FEE\u597D\u7684\u5BF9\u8C61\uFF09\u3002
+# ellmer \u7684\u91CD\u653E\u6821\u9A8C check_recorded() \u8981\u6C42 identical(version, 1)\uFF1A\u6574\u6570 1L \u6253\u5370\u51FA\u6765
+# \u4E00\u6A21\u4E00\u6837\uFF0C\u5374\u4F1A\u88AB\u5224 "Unsupported version 1."\u2014\u2014\u5B9E\u6D4B\u4E8B\u6545\uFF1A\u5386\u53F2\u4F1A\u8BDD\u56E0\u6B64\u6574\u5377\u6253\u4E0D\u5F00\u3002
+.dairh_recorded_version_fix <- function(x) {
+  if (!is.list(x)) return(x)
+  nms <- names(x)
+  if (!is.null(nms) && all(c("version", "class", "props") %in% nms)) {
+    v <- x$version
+    if (!(is.double(v) && length(v) == 1L && !is.na(v) && v == 1)) {
+      nv <- suppressWarnings(as.numeric(v))
+      if (length(nv) == 1L && !is.na(nv) && nv == 1) x$version <- 1
+    }
+  }
+  for (i in seq_along(x)) {
+    if (is.list(x[[i]])) x[[i]] <- .dairh_recorded_version_fix(x[[i]])
+  }
+  x
+}
+
+# \u4E00\u6761\u5B58\u6863\u884C\u80FD\u5426\u901A\u8FC7 ellmer \u7684\u91CD\u653E\u6821\u9A8C\uFF08\u4E0D\u53D1\u7F51\u7EDC\uFF09\u3002\u5199\u56DE\u5B58\u6863\u524D\u7684\u81EA\u68C0\u7528\u5B83\uFF1A
+# \u624B\u5199\u7684\u201C\u7ED3\u6784\u540C\u6B3E\u201D\u65AD\u8A00\u9760\u4E0D\u4F4F\u2014\u2014\u6D4B\u8BD5\u5939\u5177\u66FE\u628A\u6574\u6570\u7248\u672C\u53F7\u5F53\u6210\u6B63\u786E\u7B54\u6848\u9489\u4F4F\u3002
+.dairh_turn_replays <- function(turn) {
+  isTRUE(tryCatch({
+    ellmer::contents_replay(turn, tools = list())
+    TRUE
+  }, error = function(e) FALSE))
+}
+
 .dairh_history_strip_images <- function(cfg = dairh_config_get()) {
   if (isTRUE(cfg$image_results %||% TRUE)) return(0L)
   base <- .dairh_history_dir(cfg)
@@ -234,6 +261,7 @@
     if (is.null(lines) || !length(lines)) next
     out <- lines
     changed <- FALSE
+    bad_line <- FALSE
     for (i in which(grepl("image/(png|jpeg|jpg|webp)", lines))) {
       entry <- tryCatch(jsonlite::fromJSON(lines[[i]], simplifyVector = FALSE),
         error = function(e) NULL)
@@ -243,12 +271,26 @@
       if (is.null(turn)) next
       r <- .dairh_strip_img_node(turn)
       if (!isTRUE(r$hit)) next
-      nd <- tryCatch(jsonlite::serializeJSON(r$v, digits = 17),
-        error = function(e) NULL)
+      # 0.12 \u5199\u56DE\u9632\u7EBF\uFF1Arecorded \u7684 version \u5F52\u4E00\u4E3A double 1
+      nd <- tryCatch(
+        jsonlite::serializeJSON(.dairh_recorded_version_fix(r$v), digits = 17),
+        error = function(e) NULL
+      )
       if (is.null(nd)) next
+      # \u843D\u76D8\u524D\u7528 ellmer \u81EA\u5DF1\u7684\u91CD\u653E\u6821\u9A8C\u5668\u81EA\u68C0\uFF1A\u6539\u5199\u540E\u6253\u4E0D\u5F00\u7684\u884C\u7EDD\u4E0D\u5199\u76D8
+      if (!.dairh_turn_replays(tryCatch(jsonlite::unserializeJSON(nd),
+        error = function(e) NULL))) {
+        bad_line <- TRUE
+        break
+      }
       entry$data <- nd
       out[[i]] <- jsonlite::toJSON(entry, auto_unbox = TRUE, null = "null")
       changed <- TRUE
+    }
+    if (bad_line) {
+      warning("\u5386\u53F2\u4F1A\u8BDD\u5265\u56FE\u5DF2\u8DF3\u8FC7\uFF08\u6539\u5199\u540E\u7684\u884C\u672A\u901A\u8FC7\u91CD\u653E\u6821\u9A8C\uFF0C\u539F\u6587\u4EF6\u672A\u52A8\uFF09\uFF1A", tf,
+        call. = FALSE)
+      next
     }
     if (!changed) next
     # \u5199\u524D\u81EA\u52A8\u5907\u4EFD\uFF08\u624B\u5DE5\u5DE5\u5177\u9632\u624B\u6ED1\uFF1B\u5B58\u4F1A\u8BDD\u76EE\u5F55\u5185\uFF0C
@@ -500,53 +542,22 @@
   )
 }
 
-# \u5934\u9876\u5C0F\u673A\u5668\u4EBA\u5409\u7965\u7269\uFF08\u5185\u8054\u7EAF ASCII\uFF0C\u56E0\u5B58\u5728 HTML \u5B57\u7B26\u4E32\u4E2D\uFF09
-# \u5185\u7F6E\u5409\u7965\u7269\uFF080.11\uFF09\uFF1ADaiRH \u5A18\u5316\u5F62\u8C61\uFF08\u624B\u7ED8\u5185\u8054 SVG \u77E2\u91CF\uFF0C\u65E0\u5916\u90E8\u7248\u6743\u4F9D\u8D56\uFF09\uFF1A
-# \u84DD\u9CB8\u5A18\u914D\u8272\uFF08\u6DF1\u6D77\u84DD\u53CC\u9A6C\u5C3E \u00D7 \u6D45\u84DD \u00D7 \u767D\u8FDE\u5E3D\u886B\uFF09+ daiRH \u5143\u7D20
-# \uFF08\u91D1\u8272\u516D\u8FB9\u5F62\u53D1\u5939\u3001\u80F8\u53E3\u516D\u8FB9\u5F62 R \u5FBD\u7AE0\u3001\u557A\u6BDB\uFF09\u3002\u4F4E\u5EA6\u4E0D\u4F9D\u8D56\u6E10\u5D8C
-# \uFF08\u540C viewBox \u591A\u5904\u5F15\u7528\u540C id \u4F1A\u4E92\u76F8\u6C61\u67D3\uFF09\uFF0C\u7EAF fill \u5206\u5C42\u3002
-.dai_mascot_svg <- function() {
-  shiny::HTML(paste(
-    '<svg class="dai-mascot" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true">',
-    # \u80CC\u53D1\uFF08\u80A9\u957F\u5EA6\uFF09
-    '<path d="M15 35 Q13 12 32 12 Q51 12 49 35 L49 48 Q49 52 45 52 L19 52 Q15 52 15 48 Z" fill="#1f3a5f"/>',
-    # \u53CC\u9A6C\u5C3E
-    '<path d="M15 36 Q8 46 11 58 Q17 56 19 48 Q19.5 40 17 36 Z" fill="#1f3a5f"/>',
-    '<path d="M49 36 Q56 46 53 58 Q47 56 45 48 Q44.5 40 47 36 Z" fill="#1f3a5f"/>',
-    '<path d="M12 46 q-1 7 1 11" stroke="#4fb3e8" stroke-width="2" fill="none" opacity="0.55" stroke-linecap="round"/>',
-    '<path d="M52 46 q1 7 -1 11" stroke="#4fb3e8" stroke-width="2" fill="none" opacity="0.55" stroke-linecap="round"/>',
-    # \u8138
-    '<circle cx="32" cy="33" r="13.5" fill="#ffe8dc"/>',
-    # \u524D\u53D1\uFF08\u4E09\u6CE2\u6D6A\u5E18\uFF09
-    '<path d="M18.5 33 Q17 14 32 14 Q47 14 45.5 33 Q43.5 28 40 26.5 Q39 30 35.5 31 Q34 27.5 32 27 Q30 27.5 28.5 31 Q25 30 24 26.5 Q20.5 28 18.5 33 Z" fill="#274d78"/>',
-    # \u557A\u6BDB
-    '<path d="M31 16 q1 -6 6.5 -7 q-4.5 3 -3.5 7.5" fill="none" stroke="#274d78" stroke-width="2" stroke-linecap="round"/>',
-    # \u516D\u8FB9\u5F62\u53D1\u5939\uFF08daiRH logo \u5143\u7D20\uFF09
-    '<path d="M20 21.5 l3.1 -1.75 l3.1 1.75 v3.5 l-3.1 1.75 l-3.1 -1.75 Z" fill="#f0b429"/>',
-    # \u773C\u775B + \u9AD8\u5149
-    '<ellipse cx="25.5" cy="36" rx="3" ry="3.8" fill="#2b6cb0"/>',
-    '<ellipse cx="38.5" cy="36" rx="3" ry="3.8" fill="#2b6cb0"/>',
-    '<circle cx="24.4" cy="34.6" r="1.1" fill="#fff"/>',
-    '<circle cx="37.4" cy="34.6" r="1.1" fill="#fff"/>',
-    '<circle cx="26.6" cy="37.4" r="0.55" fill="#bfe4ff"/>',
-    '<circle cx="39.6" cy="37.4" r="0.55" fill="#bfe4ff"/>',
-    # \u8138\u7EA2
-    '<ellipse cx="21.5" cy="39.8" rx="2.6" ry="1.6" fill="#ffb3c8" opacity="0.8"/>',
-    '<ellipse cx="42.5" cy="39.8" rx="2.6" ry="1.6" fill="#ffb3c8" opacity="0.8"/>',
-    # \u5FAE\u7B11
-    '<path d="M29.5 41.2 q2.5 2.2 5 0" stroke="#b4636f" stroke-width="1.6" fill="none" stroke-linecap="round"/>',
-    # \u8FDE\u5E3D\u886B\u8EAF\u4F53 + \u9886\u53E3\u6D45\u84DD\u6EDA\u8FB9
-    '<path d="M23 51 Q32 48.5 41 51 L43.5 62 Q32 65.5 20.5 62 Z" fill="#ffffff"/>',
-    '<path d="M23 51 Q32 48.5 41 51 L41.7 54.6 Q32 51.6 22.3 54.6 Z" fill="#4fb3e8"/>',
-    # \u80F8\u53E3\u516D\u8FB9\u5F62 R \u5FBD\u7AE0
-    '<path d="M29.6 56 l2.4 -1.35 l2.4 1.35 v2.7 l-2.4 1.35 l-2.4 -1.35 Z" fill="#f0b429"/>',
-    '<text x="32" y="58.7" font-size="3.2" text-anchor="middle" fill="#7a5200" font-family="sans-serif" font-weight="bold">R</text>',
-    '</svg>',
-    sep = " "
-  ))
+# \u5185\u7F6E\u9ED8\u8BA4\u5409\u7965\u7269\uFF080.12\uFF09\uFF1A\u4EBA\u7269\u7ACB\u7ED8\u7684\u5706\u5F62\u5934\u50CF inst/figures/mascot.png\uFF0C\u4E0E\u5305 logo \u51FA\u81EA\u540C\u4E00\u4EFD\u7D20\u6750
+# \uFF08dev/daiRH-character.png\uFF0C\u7531 dev/make_logo.R \u751F\u6210\uFF1B\u624B\u7ED8\u5185\u8054 SVG \u5DF2\u9000\u5F79\uFF09\u3002
+# \u7ECF data URI \u5185\u8054\uFF0CURI \u8FDB\u7A0B\u5185\u53EA\u7F16\u4E00\u6B21\uFF1B\u627E\u4E0D\u5230\u6587\u4EF6\u65F6\u8FD4\u56DE NULL\u2014\u2014\u6807\u9898\u53EA\u5269\u6587\u5B57\u4E0E\u5305 Logo\u3002
+.dai_mascot_env <- new.env(parent = emptyenv())
+
+.dai_mascot_uri <- function() {
+  if (!is.null(.dai_mascot_env$uri)) return(.dai_mascot_env$uri)
+  .dai_mascot_env$uri <- ""
+  path <- system.file(file.path("figures", "mascot.png"), package = "daiRH")
+  if (nzchar(path) && file.exists(path)) {
+    .dai_mascot_env$uri <- tryCatch(.dai_image_data_uri(path), error = function(e) "")
+  }
+  .dai_mascot_env$uri
 }
 
-# 0.8 \u9762\u677F\u5DE6\u4FA7\u5409\u7965\u7269\u53EF\u6362\uFF1Acfg$mascot \u586B\u672C\u5730\u8DEF\u5F84\u6216 http(s) URL\uFF08\u7559\u7A7A = \u5185\u7F6E DaiRH \u5A18\uFF09\u3002
+# 0.8 \u9762\u677F\u5DE6\u4FA7\u5409\u7965\u7269\u53EF\u6362\uFF1Acfg$mascot \u586B\u672C\u5730\u8DEF\u5F84\u6216 http(s) URL\uFF08\u7559\u7A7A = \u5185\u7F6E\u5409\u7965\u7269\uFF09\u3002
 # \u56FE\u7ECF data URI \u5185\u8054\uFF08\u4E0E bg_image \u540C\u673A\u5236\uFF09\uFF1B\u7528\u7B2C\u4E09\u65B9\u63D2\u753B\u65F6\u8BF7\u4FDD\u7559\u4F5C\u8005\u7F72\u540D\u3002
 .dai_mascot <- function(cfg) {
   src <- trimws(as.character(cfg$mascot %||% ""))
@@ -564,7 +575,12 @@
       ))
     }
   }
-  .dai_mascot_svg()
+  uri <- .dai_mascot_uri()
+  if (!nzchar(uri)) return(NULL)
+  shiny::tags$img(
+    src = uri, alt = "daiRH", class = "dai-mascot",
+    style = "height:26px;width:auto;border-radius:50%;"
+  )
 }
 
 # \u80CC\u666F\u56FE\u5C42\uFF1Acfg$bg_image \u53EF\u586B\u672C\u5730\u8DEF\u5F84\u6216 http(s) URL\uFF1B
@@ -1280,7 +1296,8 @@ dairh_panel_ui <- function(cfg = NULL) {
             })
           }
           tryCatch(
-            .dairh_compact_apply(client, res$summary, res$n_old),
+            .dairh_compact_apply(client, res$summary, res$n_old,
+              model = res$model %||% NULL),
             error = function(e) {
               shiny::showNotification(paste0("\u6458\u8981\u91CD\u6C34\u5408\u5931\u8D25\uFF1A", conditionMessage(e)), type = "error", session = session)
             }
@@ -1313,7 +1330,17 @@ dairh_panel_ui <- function(cfg = NULL) {
 
     shiny::observeEvent(input$btn_settings, shiny::showModal(dairh_settings_modal(cfg)))
 
-    dairh_settings_observers(input, output, session, cfg, standalone = FALSE)
+    dairh_settings_observers(input, output, session, cfg, standalone = FALSE,
+      # 0.12\uFF1A\u4FDD\u5B58\u540E\u628A\u201C\u5DE5\u5177\u4E0E\u63D0\u793A\u8BCD\u7C7B\u201D\u8BBE\u7F6E\u539F\u5730\u5E94\u7528\u5230\u8FD0\u884C\u4E2D\u7684\u4F1A\u8BDD\uFF08.dairh_apply_cfg\uFF09\u3002
+      # \u4F1A\u8BDD\u6B63\u5728\u56DE\u590D\u65F6\u4E0D\u78B0\u2014\u2014\u4E2D\u9014\u6362\u5DE5\u5177\u96C6\u4F1A\u6253\u65AD\u8FDB\u884C\u4E2D\u7684\u5DE5\u5177\u5FAA\u73AF\uFF0C\u9000\u56DE\u201C\u91CD\u5F00\u9762\u677F\u751F\u6548\u201D\u3002
+      on_saved = function(new_cfg) {
+        if (is.null(client)) return(FALSE)
+        st <- tryCatch(chat_mod$status(), error = function(e) NULL)
+        if (!identical(st, "idle")) return(FALSE)
+        .dairh_apply_cfg(client, new_cfg)
+        cfg <<- new_cfg # \u540E\u7EED\u7684\u6A21\u5F0F\u70ED\u5207\u6362\u3001\u538B\u7F29\u3001\u8BBE\u7F6E\u5F39\u7A97\u90FD\u7528\u65B0\u914D\u7F6E
+        TRUE
+      })
   }
 }
 
@@ -1338,9 +1365,11 @@ dairh_app <- function(cfg = dairh_config_get()) {
 # \u540D\u5B57\u53EA\u4F5C\u663E\u793A\u6807\u7B7E\u3002\u8FD9\u91CC\u540D\u5B57/\u503C\u5206\u79BB\u6784\u9020\uFF0C\u4FDD\u8BC1\u63D0\u4EA4\u503C\u6C38\u8FDC\u662F\u5C0F\u5199\u89C4\u8303\u503C\uFF0C
 # \u907F\u514D\u518D\u51FA\u73B0\u628A\u663E\u793A\u6587\u6848\u5B58\u8FDB config.json \u7684\u60C5\u51B5\uFF08\u66FE\u5BFC\u81F4 provider='Ollama' \u9762\u677F\u5168\u6B7B\uFF09\u3002
 .dairh_provider_choices <- function() {
-  vals <- c("ollama", "openai_compatible", "openai", "anthropic")
+  # 0.12\uFF1Amagpie \u672C\u5730\u7F51\u5173\u5355\u72EC\u4E00\u884C\uFF08\u5730\u5740\u81EA\u52A8\u53D1\u73B0\uFF0C\u89C1 R/magpie.R\uFF09
+  vals <- c("ollama", "openai_compatible", "openai", "anthropic", "magpie")
   names(vals) <- c("Ollama", "OpenAI \u517C\u5BB9 (DeepSeek / GLM / Kimi / ...)",
-    "OpenAI Responses \u534F\u8BAE", "Anthropic Messages \u534F\u8BAE")
+    "OpenAI Responses \u534F\u8BAE", "Anthropic Messages \u534F\u8BAE",
+    "magpie \u672C\u5730\u7F51\u5173\uFF08\u5730\u5740\u81EA\u52A8\u53D1\u73B0\uFF09")
   vals
 }
 
@@ -1358,7 +1387,6 @@ dairh_app <- function(cfg = dairh_config_get()) {
 # \u5B57\u6BB5\u533A\uFF08\u4E24\u5904\u5171\u7528\uFF09\uFF1Amodal body / \u72EC\u7ACB\u9875\u9762 body \u90FD\u653E\u8FD9\u4E9B\u8F93\u5165\u63A7\u4EF6
 .dairh_settings_fields <- function(cfg) {
   preset_keys <- names(DAI_LLM_PRESETS)
-  default_preset <- if (length(preset_keys)) preset_keys[[1]] else NULL
   .dai_section <- function(icon_name, title, ...) {
     shiny::div(
       class = "dai-section",
@@ -1371,13 +1399,17 @@ dairh_app <- function(cfg = dairh_config_get()) {
       "plug", "Provider \u4E0E\u6A21\u578B",
       shiny::selectInput("dai_preset",
         "\u9884\u8BBE\uFF08\u4E00\u952E\u56DE\u586B base_url \u4E0E\u6A21\u578B\uFF09",
-        choices = preset_keys, selected = default_preset
+        # 0.12\uFF1A\u521D\u59CB\u9009\u4E2D\u4E2D\u6027\u9879\u2014\u2014\u4E0B\u62C9\u7684\u521D\u503C\u540C\u6837\u4F1A\u89E6\u53D1\u9884\u8BBE\u56DE\u586B\uFF08\u5B9E\u6D4B\uFF09\uFF0C
+        # \u9ED8\u8BA4\u9009\u7B2C\u4E00\u9879\u4F1A\u8BA9\u8BBE\u7F6E\u754C\u9762\u4E00\u6253\u5F00\u5C31\u88AB\u51B2\u6210 Ollama \u914D\u7F6E
+        choices = c(stats::setNames(.dairh_preset_keep, .dairh_preset_keep_label()), preset_keys),
+        selected = .dairh_preset_keep
       ),
       shiny::radioButtons("dai_provider", "Provider",
         choices = .dairh_provider_choices(),
         selected = .dairh_norm_provider(cfg$provider), inline = TRUE
       ),
       shiny::textInput("dai_base_url", "base_url", value = cfg$base_url %||% ""),
+      shiny::uiOutput("dai_provider_hint"),
       shiny::div(
         style = "display:flex;gap:6px;align-items:flex-end;",
         shiny::div(
@@ -1400,9 +1432,10 @@ dairh_app <- function(cfg = dairh_config_get()) {
         min = 0, max = 1, step = 0.05
       ),
       shiny::passwordInput("dai_key",
-        "API Key\uFF08Ollama \u53EF\u7559\u7A7A\uFF1BDeepSeek \u7B49\u586B\u5B98\u65B9 key\uFF09",
+        "API Key\uFF08Ollama \u53EF\u7559\u7A7A\uFF1BDeepSeek \u7B49\u586B\u5B98\u65B9 key\uFF1Bmagpie \u7559\u7A7A = \u516C\u5F00\u5360\u4F4D\u7B26\uFF09",
         value = cfg$api_key %||% ""
       ),
+      shiny::uiOutput("dai_key_hint"),
       shiny::textInput("dai_key_env",
         "API Key \u73AF\u5883\u53D8\u91CF\u540D\uFF08\u82E5\u586B\u4E86 key \u5219\u5FFD\u7565\u6B64\u9879\uFF09",
         value = cfg$api_key_env %||% ""
@@ -1460,6 +1493,22 @@ dairh_app <- function(cfg = dairh_config_get()) {
           "\u53D7\u95E8\u5DE5\u5177\uFF08\u9017\u53F7\u5206\u9694\uFF0C\u53EF\u542B\u81EA\u5B9A\u4E49\u5DE5\u5177\uFF09",
           value = paste(.dairh_gate_tools(cfg$confirm_tools), collapse = ",")
         )
+      ),
+      # 0.12 \u5DE5\u5177\u53C2\u6570 LLM \u5BA1\u67E5\uFF08\u9ED8\u8BA4\u5173\uFF09\uFF1A\u540D\u5355\u5185\u5DE5\u5177\u6267\u884C\u524D\u591A\u95EE\u4E00\u6B21\u6A21\u578B\uFF0C\u5224\u5371\u9669\u5C31\u62E6\u622A
+      shiny::checkboxInput("dai_review",
+        "\u5DE5\u5177\u53C2\u6570 LLM \u5BA1\u67E5\uFF08review\uFF1B\u9ED8\u8BA4\u5173\u3002\u5199/\u6267\u884C\u7C7B\u5DE5\u5177\u6267\u884C\u524D\u5148\u8BA9\u6A21\u578B\u5224\u4E00\u6B21\uFF0C\u5224\u5371\u9669\u5219\u62E6\u622A\u5E76\u628A\u7406\u7531\u56DE\u7ED9\u6A21\u578B\uFF1B\u6BCF\u6B21\u591A\u4E00\u6B21\u6A21\u578B\u8BF7\u6C42\uFF09",
+        value = isTRUE(cfg$review)
+      ),
+      shiny::conditionalPanel(
+        "input.dai_review === true",
+        shiny::textInput("dai_review_model",
+          "\u5BA1\u67E5\u7528\u7684\u6A21\u578B\uFF08review_model\uFF1B\u7559\u7A7A = \u4E3B\u6A21\u578B\uFF0C\u5EFA\u8BAE\u586B\u8F7B\u91CF\u6A21\u578B\u3002\u9700\u8D70 OpenAI \u517C\u5BB9\u5165\u53E3\uFF1AOllama / OpenAI \u517C\u5BB9 / OpenAI / magpie\uFF09",
+          value = cfg$review_model %||% ""
+        ),
+        shiny::textInput("dai_review_tools",
+          "\u53D7\u5BA1\u67E5\u5DE5\u5177\uFF08\u9017\u53F7\u5206\u9694\uFF0C\u53EF\u542B\u81EA\u5B9A\u4E49\u5DE5\u5177\uFF1B\u7559\u7A7A = create_file, edit_file, delete_file, run_r_code\uFF09",
+          value = paste(.dairh_review_tools(cfg), collapse = ",")
+        )
       )
     ),
     .dai_section(
@@ -1479,7 +1528,7 @@ dairh_app <- function(cfg = dairh_config_get()) {
       # 0.11 \u65E0\u89C6\u89C9\u6A21\u5F0F\uFF1A\u7EAF\u6587\u672C\u7AEF\u70B9\uFF08\u5982 strata \u7684\u7EAF\u6587\u672C\u6A21\u578B\uFF09
       # \u5FC5\u5173\uFF0C\u5426\u5219 show_plot \u7684\u56FE\u7247\u4F1A\u628A\u4F1A\u8BDD\u6BD2\u6B7B\uFF08\u5B9E\u6D4B\uFF09\u3002
       shiny::checkboxInput("dai_image_results",
-        "\u56FE\u7247\u8FDB\u5BF9\u8BDD\uFF08image_results\uFF1B\u65E0\u89C6\u89C9\u6A21\u578B/\u7EAF\u6587\u672C\u7AEF\u70B9\u52FF\u52FE\u9009\uFF0C\u542F\u7528\u540E\u91CD\u5F00\u9762\u677F\u81EA\u52A8\u9694\u79BB\u542B\u56FE\u5386\u53F2\u4F1A\u8BDD\uFF09",
+        "\u56FE\u7247\u8FDB\u5BF9\u8BDD\uFF08image_results\uFF1B\u65E0\u89C6\u89C9\u6A21\u578B/\u7EAF\u6587\u672C\u7AEF\u70B9\u52FF\u52FE\u9009\uFF1B\u4FDD\u5B58\u540E\u91CD\u5F00\u9762\u677F\u751F\u6548\uFF09",
         value = isTRUE(cfg$image_results %||% TRUE)
       ),
       shiny::textInput("dai_bg",
@@ -1550,7 +1599,7 @@ dairh_app <- function(cfg = dairh_config_get()) {
       ),
       # 0.10 \u8DE8\u7F51\u5173\uFF1A\u516D\u5E73\u94FA\u5B57\u6BB5\uFF08\u7559\u7A7A = \u8DDF\u4E3B\u7F51\u5173\uFF09\uFF1B\u5BC6\u94A5\u53EA\u6536\u73AF\u5883\u53D8\u91CF\u540D\uFF0C\u4E0D\u6536\u660E\u6587\u3002
       shiny::textInput("dai_delegate_provider",
-        "\u5B50\u4EE3\u7406\u63A5\u5165\u534F\u8BAE\uFF08delegate_provider\uFF1B\u7559\u7A7A = \u8DDF\u4E3B\u7F51\u5173\uFF1Bollama / openai_compatible / openai / anthropic\uFF09",
+        "\u5B50\u4EE3\u7406\u63A5\u5165\u534F\u8BAE\uFF08delegate_provider\uFF1B\u7559\u7A7A = \u8DDF\u4E3B\u7F51\u5173\uFF1Bollama / openai_compatible / openai / anthropic / magpie\uFF09",
         value = cfg$delegate_provider %||% ""
       ),
       shiny::textInput("dai_delegate_base_url",
@@ -1572,6 +1621,22 @@ dairh_app <- function(cfg = dairh_config_get()) {
       shiny::textInput("dai_title_key_env",
         "\u8D77\u6807\u9898 API Key \u73AF\u5883\u53D8\u91CF\u540D\uFF08title_api_key_env\uFF1B\u53EA\u6536\u53D8\u91CF\u540D\uFF0C\u4E0D\u6536\u660E\u6587\uFF09",
         value = cfg$title_api_key_env %||% ""
+      ),
+      shiny::textInput("dai_compact_model",
+        "\u538B\u7F29\u6458\u8981\u6A21\u578B\uFF08compact_model\uFF1B\u7559\u7A7A = \u4E3B\u6A21\u578B\uFF0C\u91CD\u5F00\u9762\u677F\u751F\u6548\uFF09",
+        value = cfg$compact_model %||% ""
+      ),
+      shiny::textInput("dai_compact_provider",
+        "\u538B\u7F29\u6458\u8981\u63A5\u5165\u534F\u8BAE\uFF08compact_provider\uFF1B\u7559\u7A7A = \u8DDF\u4E3B\u7F51\u5173\uFF09",
+        value = cfg$compact_provider %||% ""
+      ),
+      shiny::textInput("dai_compact_base_url",
+        "\u538B\u7F29\u6458\u8981\u7F51\u5173\u5730\u5740\uFF08compact_base_url\uFF1B\u7559\u7A7A = \u8DDF\u4E3B\u7F51\u5173\uFF09",
+        value = cfg$compact_base_url %||% ""
+      ),
+      shiny::textInput("dai_compact_key_env",
+        "\u538B\u7F29\u6458\u8981 API Key \u73AF\u5883\u53D8\u91CF\u540D\uFF08compact_api_key_env\uFF1B\u53EA\u6536\u53D8\u91CF\u540D\uFF0C\u4E0D\u6536\u660E\u6587\uFF09",
+        value = cfg$compact_api_key_env %||% ""
       )
     )
   )
@@ -1615,22 +1680,54 @@ dairh_settings_page_ui <- function(cfg) {
 }
 
 # \u8BBE\u7F6E\u5171\u7528\u903B\u8F91\uFF1A\u9884\u8BBE\u56DE\u586B / \u5217\u6A21\u578B / \u4FDD\u5B58
-dairh_settings_observers <- function(input, output, session, cfg, standalone = FALSE) {
+dairh_settings_observers <- function(input, output, session, cfg, standalone = FALSE,
+                                    on_saved = NULL) {
   # \u80CC\u666F\u56FE fileInput \u4E0A\u9650\uFF08shiny \u9ED8\u8BA4 5MB\uFF0C\u653E\u5BBD\u5230 10MB \u4EE5\u8986\u76D6 8MB \u6821\u9A8C\uFF09
   if (getOption("shiny.maxRequestSize", 0) < 10 * 1024^2) {
     options(shiny.maxRequestSize = 10 * 1024^2)
   }
-  preset_keys <- names(DAI_LLM_PRESETS)
-  default_preset <- if (length(preset_keys)) preset_keys[[1]] else NULL
-
+  # 0.12\uFF1A\u4E0B\u62C9\u7684\u521D\u503C\u662F\u4E2D\u6027\u9879\uFF08.dairh_preset_keep\uFF09\u2014\u2014\u67E5\u4E0D\u5230\u9884\u8BBE\u5373\u8FD4\u56DE\uFF0C\u8BBE\u7F6E\u754C\u9762
+  # \u6253\u5F00\u65F6\u8868\u5355\u4FDD\u6301\u5DF2\u4FDD\u5B58\u7684\u914D\u7F6E\u3002\u6B64\u524D\u9ED8\u8BA4\u9009\u7B2C\u4E00\u9879\uFF0C\u800C\u8F93\u5165\u4ECE\u65E0\u503C\u53D8\u521D\u503C\u540C\u6837\u89E6\u53D1
+  # observeEvent\uFF08\u5B9E\u6D4B\uFF09\uFF0C\u5F39\u7A97\u4E00\u5F00\u56DE\u586B\u903B\u8F91\u5C31\u628A\u8868\u5355\u51B2\u6210 Ollama\u3002
   shiny::observeEvent(input$dai_preset, {
-    p <- DAI_LLM_PRESETS[[input$dai_preset]]
+    p <- .dairh_preset_get(input$dai_preset)
     if (is.null(p)) return()
-    shiny::updateRadioButtons(session, "dai_provider", selected = p$provider)
+    shiny::updateRadioButtons(session, "dai_provider",
+      selected = .dairh_norm_provider(p$provider))
     shiny::updateTextInput(session, "dai_base_url", value = p$base_url)
     shiny::updateTextInput(session, "dai_model", value = p$model)
     # \u5207\u9884\u8BBE\u540E\u6E05\u6389\u4E0A\u4E00\u8F6E"\u68C0\u6D4B\u5230/\u5185\u7F6E"\u7684\u6A21\u578B\u9009\u62E9 UI\uFF0C\u907F\u514D\u6E05\u5355\u4E0E\u65B0\u7AEF\u70B9\u9519\u4F4D\uFF080.6\uFF09
     output$dai_model_pick <- shiny::renderUI(NULL)
+  })
+
+  # 0.12 magpie\uFF1A\u4ECE\u522B\u7684 provider \u5207\u8FC7\u6765\u65F6\u6E05\u7A7A base_url\uFF08\u7559\u7A7A = \u81EA\u52A8\u53D1\u73B0\u5730\u5740\uFF09\u2014\u2014
+  # \u6CBF\u7528\u65E7\u5730\u5740\u4F1A\u628A\u8BF7\u6C42\u6253\u5230\u65E7\u7F51\u5173\u3002\u53EA\u54CD\u5E94\u201C\u5207\u6362\u201D\uFF1A\u521D\u503C\u4E0D\u7B97\uFF08last_provider \u53D6\u81EA\u5DF2\u4FDD\u5B58
+  # \u7684\u914D\u7F6E\uFF09\uFF0C\u624B\u52A8\u586B\u7684\u8986\u76D6\u5730\u5740\u91CD\u5F00\u8BBE\u7F6E\u4E0D\u4F1A\u88AB\u51B2\u6389\u3002
+  last_provider <- .dairh_norm_provider(cfg$provider)
+  shiny::observeEvent(input$dai_provider, {
+    cur <- .dairh_norm_provider(input$dai_provider)
+    if (identical(cur, "magpie") && !identical(last_provider, "magpie")) {
+      shiny::updateTextInput(session, "dai_base_url", value = "")
+    }
+    last_provider <<- cur
+  })
+  # 0.12\uFF1Akey \u76F4\u586B = \u660E\u6587\u843D\u5728 config.json \u91CC\uFF0C\u8868\u5355\u91CC\u8BF4\u6E05\u695A\uFF0C\u5E76\u6307\u51FA\u73AF\u5883\u53D8\u91CF\u8FD9\u6761\u8DEF
+  output$dai_key_hint <- shiny::renderUI({
+    k <- trimws(input$dai_key %||% "")
+    if (!length(k) || is.na(k) || !nzchar(k)) return(NULL)
+    env_form <- grepl("^env:[A-Za-z_][A-Za-z0-9_]*$", k) || grepl("^[A-Z][A-Z0-9_]*$", k)
+    if (env_form) return(NULL)
+    shiny::helpText(sprintf(
+      "\u8FD9\u4E2A key \u4F1A\u660E\u6587\u4FDD\u5B58\u5728\u672C\u673A\u7684\u914D\u7F6E\u6587\u4EF6\u91CC\uFF08%s\uFF09\u3002\u60F3\u907F\u514D\uFF1A\u628A\u5B83\u653E\u8FDB\u73AF\u5883\u53D8\u91CF\uFF0C\u4E0B\u9762\u4E00\u680F\u586B\u53D8\u91CF\u540D\uFF0C\u6216\u5728\u672C\u680F\u586B env:\u53D8\u91CF\u540D\u3002",
+      gsub("\\\\", "/", dairh_config_path())
+    ))
+  })
+  output$dai_provider_hint <- shiny::renderUI({
+    if (!identical(input$dai_provider, "magpie")) return(NULL)
+    shiny::helpText(sprintf(
+      "magpie\uFF1Abase_url \u7559\u7A7A\u6216\u586B auto = \u81EA\u52A8\u53D1\u73B0\uFF08\u5F53\u524D %s\uFF09\uFF0C\u586B\u4E86\u5177\u4F53\u5730\u5740\u5219\u7528\u4F60\u586B\u7684\uFF1BKey \u7559\u7A7A = \u516C\u5F00\u5360\u4F4D\u7B26\u3002",
+      .dairh_magpie_base_url_cfg(list(base_url = input$dai_base_url))
+    ))
   })
 
   shiny::observeEvent(input$dai_btn_models, {
@@ -1647,9 +1744,18 @@ dairh_settings_observers <- function(input, output, session, cfg, standalone = F
       character(0)
     })
     if (!length(ms)) {
+      # 0.12 magpie\uFF1A\u5730\u5740\u662F\u81EA\u52A8\u53D1\u73B0\u7684\uFF0C\u6CA1\u53D6\u5230\u65F6\u628A\u5F53\u524D\u89E3\u6790\u51FA\u7684\u5730\u5740\u544A\u8BC9\u7528\u6237
+      if (identical(input$dai_provider, "magpie")) {
+        shiny::showNotification(paste0(
+          "magpie \u7F51\u5173\u6CA1\u53D6\u5230\u6A21\u578B\u6E05\u5355\uFF08\u5F53\u524D\u5730\u5740\uFF1A",
+          .dairh_magpie_base_url_cfg(list(base_url = input$dai_base_url)),
+          "\uFF09\u3002\u8BF7\u786E\u8BA4 magpie \u5DF2\u542F\u52A8\uFF0C\u6216\u5728 base_url \u586B\u5165\u5730\u5740\u8986\u76D6\u3002"
+        ), type = "warning")
+        return()
+      }
       # 0.6 \u56DE\u9000\uFF1A\u7AEF\u70B9\u672A\u5B9E\u73B0 GET /models\uFF08\u5982\u6309\u6B21\u8BA1\u8D39\u7F51\u5173\uFF09\u65F6\uFF0C\u5F53\u524D\u9884\u8BBE\u82E5\u5E26
       # \u5185\u7F6E\u6A21\u578B\u6E05\u5355\u5219\u76F4\u63A5\u7ED9\u51FA\uFF0C\u70B9\u9009\u540E\u56DE\u586B\u6A21\u578B\u540D\u8F93\u5165\u6846\u3002
-      pm <- DAI_LLM_PRESETS[[input$dai_preset]]$models %||% character(0)
+      pm <- .dairh_preset_get(input$dai_preset)$models %||% character(0)
       if (length(pm)) {
         shiny::showNotification(
           "\u7AEF\u70B9\u672A\u63D0\u4F9B\u6A21\u578B\u5217\u8868 API\uFF0C\u5DF2\u7ED9\u51FA\u8BE5\u9884\u8BBE\u7684\u5185\u7F6E\u6A21\u578B\u6E05\u5355\u3002", type = "message"
@@ -1681,7 +1787,7 @@ dairh_settings_observers <- function(input, output, session, cfg, standalone = F
   })
 
   shiny::observeEvent(input$dai_save, {
-    dairh_config_set(
+    new_cfg <- dairh_config_set(
       provider = .dairh_norm_provider(input$dai_provider),
       base_url = input$dai_base_url,
       model = input$dai_model,
@@ -1800,13 +1906,31 @@ dairh_settings_observers <- function(input, output, session, cfg, standalone = F
       title_provider = trimws(input$dai_title_provider %||% ""),
       title_base_url = trimws(input$dai_title_base_url %||% ""),
       title_api_key_env = trimws(input$dai_title_key_env %||% ""),
+      compact_model = trimws(input$dai_compact_model %||% ""),
+      compact_provider = trimws(input$dai_compact_provider %||% ""),
+      compact_base_url = trimws(input$dai_compact_base_url %||% ""),
+      compact_api_key_env = trimws(input$dai_compact_key_env %||% ""),
       show_thinking = isTRUE(input$dai_show_thinking),
-      image_results = isTRUE(input$dai_image_results)
+      image_results = isTRUE(input$dai_image_results),
+      review = isTRUE(input$dai_review),
+      review_model = trimws(input$dai_review_model %||% ""),
+      review_tools = trimws(input$dai_review_tools %||% "")
     )
     if (standalone) {
       shiny::stopApp()
     } else {
       shiny::removeModal()
+      # 0.12\uFF1A\u5DE5\u5177\u4E0E\u63D0\u793A\u8BCD\u7C7B\u8BBE\u7F6E\u5373\u65F6\u751F\u6548\uFF08\u56DE\u8C03\u91CC\u539F\u5730\u91CD\u5EFA\u5DE5\u5177\u96C6\uFF0C\u89C1 .dairh_apply_cfg\uFF09\uFF1B
+      # \u4F1A\u8BDD\u6B63\u5728\u56DE\u590D\u65F6\u56DE\u8C03\u8FD4\u56DE FALSE\uFF0C\u9000\u56DE\u201C\u91CD\u5F00\u9762\u677F\u751F\u6548\u201D\u3002
+      applied <- !is.null(on_saved) && tryCatch(isTRUE(on_saved(new_cfg)),
+        error = function(e) FALSE)
+      if (isTRUE(applied)) {
+        shiny::showNotification(
+          "\u914D\u7F6E\u5DF2\u4FDD\u5B58\u3002\u5DE5\u5177\u4E0E\u63D0\u793A\u8BCD\u7C7B\u8BBE\u7F6E\u5DF2\u5373\u65F6\u751F\u6548\uFF1B\u6A21\u578B\u3001\u7F51\u5173\u7B49\u5176\u4F59\u8BBE\u7F6E\u5728\u91CD\u65B0\u6253\u5F00 DaiRH \u9762\u677F\u540E\u751F\u6548\u3002",
+          type = "message", duration = 7
+        )
+        return(invisible(NULL))
+      }
       shiny::showNotification(
         "\u914D\u7F6E\u5DF2\u4FDD\u5B58\u3002\u5173\u95ED\u5E76\u91CD\u65B0\u6253\u5F00 DaiRH \u9762\u677F\u540E\u751F\u6548\u3002", type = "message"
       )

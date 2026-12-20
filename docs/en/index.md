@@ -20,7 +20,10 @@ bridge. Since 0.10, mutation tools (`create_file` / `edit_file` /
 run — you click allow on an inline card (with a note box that reaches
 the model), everything is logged in a per-session **change ledger** with
 per-call diffs, and sub-agents / title generation can run on a
-**different gateway** than the main model. Chinese speaker? The [main
+**different gateway** than the main model. Since 0.12 the local gateway
+**magpie** is built in (the gateway address is discovered automatically,
+every model is one `provider/model` id), and `dairh_magpie_plugin()`
+registers daiRH on magpie's Agents page. Chinese speaker? The [main
 documentation is in Chinese](https://gisersqdai.top/daiRH/).
 
 ## Install

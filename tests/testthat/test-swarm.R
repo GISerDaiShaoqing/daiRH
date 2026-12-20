@@ -303,7 +303,7 @@ test_that("swarm gate scan carries brief/detail and promote works", {
   expect_true(grepl("<details>D</details>", html, fixed = TRUE))
   expect_true(grepl("BRIEF", html, fixed = TRUE))
 
-  # allow_env must be an ENVIRONMENT (the promote helper writes it in place —
+  # allow_env must be an ENVIRONMENT (the promote helper writes it in place \u2014
   # list copies would drop the mutation, same trap as relay_box)
   ui <- list(session = NULL, allow_env = new.env(parent = emptyenv()),
     relay_box = new.env(parent = emptyenv()))

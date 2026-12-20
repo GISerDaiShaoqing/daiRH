@@ -4,7 +4,7 @@ home:
   title: daiRH — RStudio LLM Agent
   description: >
     把能读写文件、运行代码、查文档的对话式编程 Agent 装进 RStudio Viewer 面板。
-    基于 ellmer + shinychat，支持任意 OpenAI 兼容端点（Ollama / DeepSeek / GLM / Kimi / OpenAI…）。
+    基于 ellmer + shinychat，支持任意 OpenAI 兼容端点（Ollama / DeepSeek / GLM / Kimi / OpenAI…）；0.12 起内置 magpie 本地网关支持（地址自动发现）。
   links:
     - text: Ask a question
       href: https://github.com/GISerDaiShaoqing/daiRH/discussions
@@ -59,12 +59,18 @@ reference:
     - dairh_agent_tools
     - dairh_client
     - dairh_list_models
+  - title: 本地网关（magpie）
+    desc: >
+      把 daiRH 登记到 magpie 本地网关的 Agent 页；provider 选 magpie 时网关地址自动发现。
+    contents:
+    - dairh_magpie_plugin
   - title: 配置与端点
     desc: >
       配置持久化、模型列表自动发现、RStudio 上下文与面板能力桥诊断。
     contents:
     - dairh_config_get
     - dairh_config_set
+    - dairh_history_check
     - dairh_bridge_test
     - dairh_editor_context_text
   - title: harness：自定义工具与钩子
@@ -103,3 +109,7 @@ reference:
     - dairh_bridge_start
     - dairh_panel_ui
     - dairh_system_prompt
+
+news:
+  # daiRH 不在 CRAN 上：关掉 CRAN 发布日期查询，站点重建不再依赖 crandb 可达
+  cran_dates: false

@@ -16,6 +16,7 @@
 把一个能**读写文件、运行代码、查文档**的对话式编程 Agent 直接装进 RStudio 的 Viewer 面板。
 
 - 任何 **OpenAI 兼容**端点都能接：Ollama（本机/局域网）、DeepSeek、智谱 GLM、Kimi、OpenAI、自建网关都只是"填 `base_url` + 模型名"的事
+- 0.12 起内置 [magpie](https://github.com/yetone/magpie) 本地网关：provider 单选里多一行 `magpie`，网关地址自动发现，各家模型一张 `provider/model` 清单
 - 底层流水线：[ellmer](https://ellmer.tidyverse.org)（对话/工具调用）+ [shinychat](https://posit-dev.github.io/shinychat/)（流式聊天气泡）+ [callr](https://callr.r-lib.org)（子进程安全执行）
 
 ## 安装
@@ -112,13 +113,13 @@ file.path(tools::R_user_dir("daiRH", "config"), "config.json")
 
 | 字段 | 说明 |
 |---|---|
-| `provider` | 四选（0.9 起）：`ollama`（走 `chat_ollama`）、`openai_compatible`（Chat Completions：DeepSeek/GLM/Kimi/任意兼容网关）、`openai`（Responses 协议，请求 `{base_url}/responses`）、`anthropic`（Messages 协议，请求 `{base_url}/messages`）；也接受网关模板 id（`opencode-go-chat/messages/responses` 自动归一） |
-| `base_url` | 如 `http://localhost:11434`（本机 Ollama）、`https://api.deepseek.com` |
+| `provider` | 五选（0.12 起）：`ollama`（走 `chat_ollama`）、`openai_compatible`（Chat Completions：DeepSeek/GLM/Kimi/任意兼容网关）、`openai`（Responses 协议，请求 `{base_url}/responses`）、`anthropic`（Messages 协议，请求 `{base_url}/messages`）、`magpie`（本地网关：走它的 OpenAI 兼容入口，地址自动发现）；也接受网关模板 id（`opencode-go-chat/messages/responses` 自动归一） |
+| `base_url` | 如 `http://localhost:11434`（本机 Ollama）、`https://api.deepseek.com`；provider 为 `magpie` 时留空 = 自动发现（填 `auto` 同义） |
 | `model` | 模型名；设置里可"列出模型"自动发现（网关不支持时回退预设内置清单） |
 | `context_window` | 模型上下文窗口（tokens，状态栏"上下文容量"的分母；留空 = 未知，只显示占用） |
 | `reasoning_effort` | 思考强度（0.7）：`minimal/low/medium/high` 透传给网关，空 = 不发送；状态栏「思考:」按钮可循环切换 |
 | `mode` | 新会话默认模式（0.7）：`build`（全工具）或 `plan`（只读调研）；面板头部按钮可热切 |
-| `api_key` / `api_key_env` | key 直填，或写环境变量名（如 `DAI_API_KEY`）；Ollama 可留空 |
+| `api_key` / `api_key_env` | key 直填，或写环境变量名（如 `DAI_API_KEY`）；Ollama 可留空；magpie 留空 = 公开占位符 |
 | `temperature` | 采样温度；**留空 = 不发送**（0.9——Responses 推理模型等拒收该字段，网关 400 实测） |
 | `run_mode` | `bg`（默认，后台运行，不占控制台）或 `gadget`（经典模式，控制台同步占用） |
 | `max_steps` | Agent 单轮工具调用步数：提示词约束 + **硬预算**（超出即拦截，新消息自动重置） |
@@ -130,6 +131,7 @@ file.path(tools::R_user_dir("daiRH", "config"), "config.json")
 | `project_brief` | 项目概览（0.8，默认开）：新会话系统提示自动带 git 快照/目录树/工作区摘要；无 git 或空项目自动降级 |
 | `compact_hint` | 压缩触发提示阈值（0.9；占用/窗口，默认 0.7，0 = 关；过阈值读数变警示色并提示一次） |
 | `title_model` | 轻量模型起标题（0.9；留空 = 主模型；填便宜模型名省起标题的账，用量账本按它分账） |
+| `compact_model` | 压缩摘要用的模型（0.12；留空 = 主模型；填轻量模型省额度——压缩是一次真实的模型请求，用量账本按模型分账） |
 | `show_thinking` | 是否显示模型思考过程（0.9；默认开；关 = 面板不渲染折叠思考块，重开面板生效） |
 | `trace` | 是否记录工具调用轨迹（`dairh_trace()` 查看；默认开） |
 | `trace_dir` | 工具轨迹目录（留空 = 默认 cache 目录；0.5 起可配） |
@@ -140,14 +142,25 @@ file.path(tools::R_user_dir("daiRH", "config"), "config.json")
 | `allow_subagent` | 是否注册 `delegate_task` 子代理委派工具（默认开；深度锁 1 层） |
 | `subagent_max_steps` | 子代理单轮硬步数（默认 8） |
 | `delegate_concurrency` / `delegate_wall_s` | 并行委派（0.11）：并发槽位（默认 2，本地模型吞吐会被并发摊薄）与单次 fan-out 墙钟上限（默认 600 秒，超时按 failed 收账） |
-| `image_results` | 图片进对话（0.11，默认开）：关 = 纯文本模型模式——show_plot 只回文本（给出文件路径），图片不进对话/存档；历史会话不做启动剥离（界面显示保留，模型侧可用手动工具清理） |
+| `image_results` | 图片进对话（0.11，默认开）：关 = 纯文本模型模式——show_plot 只回文本（给出文件路径），图片不进对话/存档；历史会话不做启动剥离（界面显示保留，模型侧可用手动工具清理）；保存后即时生效 |
 | `delegate_model` | 子代理用模型（0.7）：留空 = 主模型；填轻量模型省额度（usage 日志 model 字段自动跟随） |
 | `confirm` / `confirm_timeout` / `confirm_tools` | 变更前批准门（0.10，默认 off）：on = create/edit/delete/run 四类工具执行前弹批准卡等你点头；超时自动拒绝（默认 120 秒）；受门清单可含自定义工具 |
+| `review` / `review_model` / `review_tools` | 工具参数 LLM 审查（0.12，**默认关**）：开了之后名单内工具（默认 `create_file / edit_file / delete_file / run_r_code`）执行前先把"工具名 + 参数"发给一个模型判一次，判危险就拦截、理由回给模型。`review_model` 留空 = 主模型（建议填轻量模型，需走 OpenAI 兼容入口：Ollama / OpenAI 兼容 / OpenAI / magpie）。每次多一次模型请求（10 秒上限），可能误拦；审查失败、超时、回话看不懂一律放行 |
 | `delegate_provider` / `delegate_base_url` / `delegate_api_key_env` | 子代理跨网关接入面（0.10；留空 = 跟主网关）；第二把 key 只经环境变量名 |
 | `title_provider` / `title_base_url` / `title_api_key_env` | 起标题跨网关接入面（0.10；留空 = 跟主网关）；用量 JSONL 带 `base_url` 列分账 |
+| `compact_provider` / `compact_base_url` / `compact_api_key_env` | 压缩摘要跨网关接入面（0.12；留空 = 跟主网关） |
 
-> 网页版白嫖路线：本地起任意 "web → OpenAI 兼容" 网关，设置里 provider 选
-> `OpenAI 兼容`、`base_url` 指过去即可，插件零改动。
+保存设置时，**工具与提示词类**字段当场换到运行中的会话上，不用重开面板（0.12）：
+`image_results`、`allow_edit` / `allow_run`、`restrict_paths`、`allow_subagent` /
+`subagent_max_steps`、`max_steps`、`review`、`system_prompt_extra`、`project_brief`。
+模型、网关、思考强度、批准门、起标题/压缩用的模型等仍需重开面板；会话正在回复时
+保存，全部设置都等重开面板后生效。
+
+> **本地网关路线（推荐给"多家订阅、多把 key"的用户）**：[magpie](https://github.com/yetone/magpie)
+> 把各家 API key、订阅额度与本地模型池成一张 `provider/model` 清单，本机同时说
+> OpenAI Chat / Responses / Anthropic Messages 三种协议。daiRH 0.12 起内置它——设置里
+> provider 选 `magpie` 即可，网关地址自动发现。其他任意 "web → OpenAI 兼容" 网关
+> 照旧能接：provider 选 `OpenAI 兼容`、`base_url` 指过去即可，插件零改动。
 
 **OpenCode Go 套餐接入**：设置里选 `opencode.go` 预设（自动填
 `https://opencode.ai/inference/go/openai/v1` + `glm-5.3-flash`），
@@ -159,6 +172,31 @@ file.path(tools::R_user_dir("daiRH", "config"), "config.json")
 生成（每个面板一次会话 ID，无需配置）。注意额度按"次"计：面板每次成功
 回复消耗 1 次。若报 `401 Invalid credential`，去 opencode.ai 控制台核对
 Go 计划的 API key（网页登录 cookie 不是 key）。
+
+**magpie 本地网关接入**（0.12）：设置里 provider 选 `magpie`，两格都可以留空——
+`base_url` **留空 = 自动发现**（daiRH 去读 magpie 自己的配置：官方环境变量
+`MAGPIE_ADDR`、配置里的端口、网关启动记录，依次都读不到才退回它的公开默认地址
+`127.0.0.1:3425`；全程只读本地文件，不发网络请求），`API Key` **留空 = 公开
+占位符**（在 magpie 里自建过网关 key 的，填自己的）。点"列出模型"即见全部
+`provider/model` 清单（自动路由组 `auto/…` 也在其中），照常点选回填。不写死地址
+是因为 magpie 的默认端口 3425 在 Windows 上常落进系统保留段、被迫改掉——daiRH
+每次构造客户端时才解析，magpie 换端口后重开面板即生效。要指到另一台机器上的
+magpie 时，`base_url` 填具体地址即为手动覆盖。安装与订阅添加见
+[magpie 文档](https://usemagpie.ai/docs/start)。
+
+想让 daiRH 出现在 magpie 的 **Agent 页**（在 magpie 里给 daiRH 选模型、按 agent
+记账）：
+
+```r
+p <- daiRH::dairh_magpie_plugin()    # 生成本机的 Agent 插件文件
+cat(attr(p, "command"), "\n")        # 复制到终端执行：magpie plugin add "<路径>"
+```
+
+之后在 magpie 的 Agent 页给 daiRH 选模型，magpie 会把 `provider`、`model` 与
+daiRH 专属的网关 key 写进 daiRH 的 config.json（在 magpie 里切回自己的模型或
+断开时原样还原），重开面板生效；面板用的已安装 daiRH 需 ≥ 0.12。magpie 是
+第三方项目（MIT 开源），与 daiRH 无关联；它把订阅额度池化给各个 agent 使用，
+是否合规取决于各厂商的服务条款，请自行核对。
 
 ## 架构：daiRH 是一个真正的 harness
 
@@ -308,10 +346,23 @@ dairh_add_hook("pre_tool", ..., name = "guard-env")
 会话；单轮硬预算按新会话重新计。设置里 `history` 可整体关掉，`history_title`
 控制 LLM 自动命名。gadget / CLI 模式不持久化。
 
+哪一卷历史打不开时（典型报错 `Could not open conversation: Unsupported
+version 1.`），在控制台跑一次体检（0.12）：
+
+```r
+dairh_history_check()               # 哪些会话的哪几行无法重放；不动任何文件
+dairh_history_check(repair = TRUE)  # 只修"版本号类型不对"这一类：先备份、再校验、才落盘
+```
+
+面板启动时不会自动改写任何存档；`repair = TRUE` 也只修它能验证的那一类问题
+（修前在会话目录留 `turns.jsonl.pre-repair.bak`），会话里另有问题的整卷原样保留、
+只报告。
+
 ### 上下文压缩与 token 计量
 
 长会话把上下文撑大后，点输入框右侧的**压缩上下文**（CLI 用 `/compact`）：
-主模型把本会话（含工具调用链）总结成一份结构化摘要（一次性无工具 Chat，
+主模型（设置里填了 `compact_model` 就用那个轻量模型）把本会话（含工具调用链）
+总结成一份结构化摘要（一次性无工具 Chat，
 1 次请求），模型上下文替换为摘要，单轮硬预算重置；压缩在**同一个抽屉
 条目内原地完成**（标题不变），压缩前自动把原对话完整备份为抽屉的
 「（压缩前备份）」条目可随时找回；确认后弹窗转圈显示进度（摘要是一次
@@ -331,16 +382,17 @@ cache_read 之和，缓存命中的部分照样占窗口；0.8 修：缓存计�
 
 ### 路线图
 
-- 小模型分担杂务（压缩摘要、参数审查走轻量模型；`delegate_model` 已覆盖
-  子代理委派、0.9 的 `title_model` 已覆盖会话标题）
-- 子代理并发委派；工具参数安全审查（默认关闭的 pre_tool 审查钩子）；
-  思考强度的会话内热切换（等 ellmer 提供 params 热改口）
+- 思考强度的会话内热切换（等 ellmer 提供 params 热改口）；不重开面板就切换模型
 
 ## 安全模型
 
 - 文件操作默认**限制在当前项目目录**内（`restrict_paths`）
 - `run_r_code` 在 **callr 子进程**执行：不污染 RStudio 会话、可设超时（5–600s）、结果只回传文本
 - 所有工具失败都以 `FAIL: ...` 文本回传给模型（不会炸面板），模型按提示自我修正
+- 变更前批准门（`confirm`，默认关）：写/执行类工具执行前弹批准卡，等你点头
+- 工具参数 LLM 审查（`review`，0.12，**默认关**）：名单内工具执行前先让一个模型判
+  一次，判危险就拦截、理由回给模型。它是辅助而不是防线——会误判，每次多等 2–3 秒，
+  审查失败或超时一律放行；默认只审 `create_file / edit_file / delete_file / run_r_code`
 
 ## 已知边界
 
@@ -361,6 +413,7 @@ testthat::test_dir("path/to/daiRH/tests/testthat", package = "daiRH")
 ```
 
 代码结构见 `R/`：`config.R`（配置/预设）、`client.R`（provider 与模型列表）、
+`magpie.R`（magpie 网关地址发现与 Agent 插件生成）、`history.R`（历史会话体检），
 `harness.R`（工具注册表/钩子/硬预算/trace，harness 核心）、`tools_agent.R`（13 个内置工具）、
 `gate.R`（变更前批准门）、`agent.R`（系统提示/会话组装）、`mode.R`（计划/构建模式与热切换）、`context.R`（RStudio 上下文）、
 `app_shiny.R`（面板与设置）、`background.R`（后台模式与面板进程管理）、

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">daiRH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.11.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.12.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -118,6 +118,22 @@
         </dt>
         <dd>列出当前端点可用的模型</dd>
       </dl></div><div class="section level2">
+      <h2 id="-magpie-">本地网关（magpie）<a class="anchor" aria-label="anchor" href="#-magpie-"></a></h2>
+
+      <div class="section-desc"><p>把 daiRH 登记到 magpie 本地网关的 Agent 页；provider 选 magpie 时网关地址自动发现。</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="dairh_magpie_plugin.html">dairh_magpie_plugin()</a></code>
+
+        </dt>
+        <dd>生成 magpie Agent 插件：把 daiRH 登记到 magpie 的 Agent 页</dd>
+      </dl></div><div class="section level2">
       <h2 id="--1">配置与端点<a class="anchor" aria-label="anchor" href="#--1"></a></h2>
 
       <div class="section-desc"><p>配置持久化、模型列表自动发现、RStudio 上下文与面板能力桥诊断。</p></div>
@@ -140,6 +156,13 @@
 
         </dt>
         <dd>写入 DaiRH 配置</dd>
+
+        <dt>
+
+          <code><a href="dairh_history_check.html">dairh_history_check()</a></code>
+
+        </dt>
+        <dd>历史会话体检：哪些会话的哪几行打不开</dd>
 
         <dt>
 

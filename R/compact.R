@@ -67,19 +67,34 @@
   if (!nzchar(trimws(transcript))) {
     return(list(ok = FALSE, msg = "\u5F53\u524D\u4F1A\u8BDD\u8FD8\u6CA1\u6709\u53EF\u538B\u7F29\u7684\u5BF9\u8BDD\u5185\u5BB9\u3002"))
   }
-  summarizer <- dairh_client(cfg, system_prompt = .dairh_compact_prompt())
+  scfg <- .dairh_compact_cfg(cfg)
+  summarizer <- dairh_client(scfg, system_prompt = .dairh_compact_prompt())
   summary <- summarizer$chat(paste0("\u8BF7\u538B\u7F29\u4EE5\u4E0B\u5BF9\u8BDD\u8BB0\u5F55\uFF1A\n\n", transcript))
   summary_text <- trimws(paste(as.character(summary), collapse = "\n"))
   if (!nzchar(summary_text)) {
     return(list(ok = FALSE, msg = "\u6458\u8981\u4E3A\u7A7A\uFF08\u6A21\u578B\u672A\u8FD4\u56DE\u5185\u5BB9\uFF09\uFF0C\u672A\u505A\u4EFB\u4F55\u4FEE\u6539\u3002"))
   }
-  list(ok = TRUE, summary = summary_text, n_old = length(turns))
+  list(ok = TRUE, summary = summary_text, n_old = length(turns), model = scfg$model %||% "")
+}
+
+# \u6458\u8981\u4E13\u7528\u914D\u7F6E\uFF080.12\uFF09\uFF1Acompact_model \u975E\u7A7A\u4E14\u4E0D\u540C\u4E8E\u4E3B\u6A21\u578B\u65F6\u6362\u5B83\u2014\u2014\u4E0E title_model / delegate_model
+# \u540C\u4E00\u5957\u8F7B\u91CF\u63A5\u5165\u9762\uFF08compact_provider / compact_base_url / compact_api_key_env \u975E\u7A7A = \u7B2C\u4E8C\u5957\u7F51\u5173\uFF09\u3002
+# \u6458\u8981\u4E0D\u9700\u8981\u601D\u7EF4\u94FE\uFF1A\u6362\u4E86\u6A21\u578B\u5C31\u628A reasoning_effort \u6E05\u7A7A\uFF08\u8DE8\u7F51\u5173\u65F6 .dairh_aux_cfg \u53E6\u628A temperature \u4E5F\u6E05\u7A7A\uFF09\u3002
+.dairh_compact_cfg <- function(cfg) {
+  cm <- trimws(as.character(cfg$compact_model %||% ""))
+  if (!length(cm) || is.na(cm)) cm <- ""
+  out <- cfg
+  if (nzchar(cm) && !identical(cm, trimws(as.character(cfg$model %||% "")))) {
+    out$model <- cm
+    out$reasoning_effort <- ""
+  }
+  .dairh_aux_cfg(out, "compact")
 }
 
 # \u91CD\u6C34\u5408 + \u786C\u9884\u7B97\u91CD\u7F6E + trace\u3002set_turns \u4FDD\u7559\u7CFB\u7EDF\u63D0\u793A\u8BCD\uFF08\u4E0E\u6E05\u7A7A\u5BF9\u8BDD\u540C\u8BED\u4E49\uFF09\u3002
 # \u91CD\u6C34\u5408\u5F62\u6001\uFF1Auser(\u6458\u8981) + assistant(\u786E\u8BA4) \u4E24\u8F6E\u2014\u2014\u4FDD\u6301 user/assistant \u4EA4\u66FF\uFF0C
 # \u9884\u7B97\u7684\u56DE\u5408\u68C0\u6D4B\u628A\u5B83\u5F53\u4E00\u8F6E\u5DF2\u56DE\u7B54\u7684\u5386\u53F2\u5BF9\u8BDD\uFF0C\u4E0B\u4E00\u6761\u771F\u5B9E\u7528\u6237\u6D88\u606F\u81EA\u7136\u5F00\u65B0\u56DE\u5408\u3002
-.dairh_compact_apply <- function(client, summary, n_old = NA_integer_) {
+.dairh_compact_apply <- function(client, summary, n_old = NA_integer_, model = NULL) {
   new_turns <- list(
     ellmer::Turn(
       role = "user",
@@ -104,7 +119,8 @@
       pid = Sys.getpid(),
       type = "compact",
       n_old = n_old,
-      summary_chars = nchar(summary)
+      summary_chars = nchar(summary),
+      model = model
     ))
   }
   invisible(TRUE)
@@ -114,7 +130,7 @@
 .dairh_compact_turns <- function(client, cfg = dairh_config_get(), max_chars = 24000) {
   s <- .dairh_compact_summary(client, cfg, max_chars)
   if (!isTRUE(s$ok)) return(s)
-  .dairh_compact_apply(client, s$summary, s$n_old)
+  .dairh_compact_apply(client, s$summary, s$n_old, model = s$model %||% NULL)
   s
 }
 

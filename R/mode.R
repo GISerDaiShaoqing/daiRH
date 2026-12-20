@@ -43,3 +43,32 @@
   ))
   invisible(client)
 }
+
+# \u628A\u4FDD\u5B58\u540E\u7684\u65B0\u914D\u7F6E\u539F\u5730\u5E94\u7528\u5230\u8FD0\u884C\u4E2D\u7684\u4F1A\u8BDD\uFF080.12\uFF09\uFF1A\u91CD\u5EFA\u5DE5\u5177\u96C6\u4E0E\u7CFB\u7EDF\u63D0\u793A\u8BCD\u2014\u2014\u540C\u4E00 state env\uFF0C
+# \u5BF9\u8BDD\u4E0E\u786C\u9884\u7B97\u8BA1\u6570\u90FD\u4E0D\u4E22\uFF0C\u4E0E .dairh_set_mode() \u540C\u4E00\u5957\u673A\u5236\u3002
+# \u7531\u6B64\u5373\u65F6\u751F\u6548\u7684\u662F\u201C\u5DE5\u5177\u4E0E\u63D0\u793A\u8BCD\u7C7B\u201D\u8BBE\u7F6E\uFF1Aimage_results / allow_edit / allow_run / restrict_paths /
+# allow_subagent / subagent_max_steps / max_steps / trace / system_prompt_extra / project_brief\u3002
+# \u6A21\u578B\u3001\u7F51\u5173\u3001\u601D\u8003\u5F3A\u5EA6\u3001\u6279\u51C6\u95E8\u7B49\u4E0D\u5728\u5176\u5217\u2014\u2014client \u7684 provider \u4E0E state$gate \u6784\u9020\u65F6\u5B9A\u4E0B\uFF0C\u4ECD\u9700\u91CD\u5F00\u9762\u677F\u3002
+# \u8FD0\u884C\u65F6\u6A21\u5F0F\uFF08\u9762\u677F\u4E0A\u5207\u5230\u7684 plan/build\uFF09\u4F18\u5148\uFF1A\u914D\u7F6E\u91CC\u7684 mode \u53EA\u662F\u201C\u65B0\u4F1A\u8BDD\u9ED8\u8BA4\u503C\u201D\u3002
+.dairh_apply_cfg <- function(client, cfg) {
+  st <- attr(client, ".dairh_state")
+  if (!is.environment(st)) {
+    stop("client \u4E0D\u662F dairh_new_agent() \u7684\u4EA7\u7269\uFF08\u7F3A .dairh_state \u5C5E\u6027\uFF09", call. = FALSE)
+  }
+  cfg2 <- cfg
+  cfg2$mode <- st$mode %||% .dairh_norm_mode(cfg$mode %||% "build")
+  tools <- dairh_agent_tools(cfg2, state = st)
+  client$set_system_prompt(dairh_system_prompt(cfg2))
+  client$set_tools(tools)
+  b <- suppressWarnings(as.integer(cfg$max_steps %||% st$budget))
+  if (length(b) == 1L && !is.na(b) && b >= 1L) st$budget <- b
+  st$trace <- isTRUE(cfg$trace)
+  st$mode <- cfg2$mode # \u4F1A\u8BDD\u6B64\u523B\u5B9E\u9645\u5904\u4E8E\u7684\u6A21\u5F0F\uFF08\u9762\u677F\u4E0A\u7684\u6309\u94AE\u72B6\u6001\u4E0E\u4E4B\u4E00\u81F4\uFF09
+  .dairh_trace_write(st, list(
+    ts = format(Sys.time(), "%Y-%m-%d %H:%M:%OS3"),
+    pid = Sys.getpid(),
+    agent = if (identical(st$tag, "sub")) "sub" else "main",
+    type = "apply_cfg"
+  ))
+  invisible(TRUE)
+}

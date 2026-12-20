@@ -96,6 +96,9 @@
 #' provider = "ollama" \u65F6\u4F7F\u7528 [ellmer::chat_ollama]\uFF0C
 #' provider = "openai_compatible" \u65F6\u4F7F\u7528 [ellmer::chat_openai_compatible]
 #' \uFF08DeepSeek / GLM / Kimi / \u4EFB\u610F OpenAI \u517C\u5BB9\u7F51\u5173\u5747\u53EF\uFF09\u3002
+#' provider = "openai" / "anthropic" \u5206\u522B\u8D70 OpenAI Responses / Anthropic Messages \u534F\u8BAE\u3002
+#' provider = "magpie"\uFF080.12\uFF09\u8D70 magpie \u672C\u5730\u7F51\u5173\u7684 OpenAI \u517C\u5BB9\u5165\u53E3\uFF1A
+#' base_url \u7559\u7A7A = \u81EA\u52A8\u53D1\u73B0\u7F51\u5173\u5730\u5740\uFF0Capi_key \u7559\u7A7A = \u516C\u5F00\u5360\u4F4D\u7B26\u3002
 #' \u8FD9\u91CC\u53EA\u6784\u9020\u5BA2\u6237\u7AEF\uFF0C\u4E0D\u53D1\u7F51\u7EDC\u8BF7\u6C42\u3002
 #'
 #' @param cfg [dairh_config_get()] \u7684\u914D\u7F6E\u5217\u8868
@@ -182,8 +185,21 @@ dairh_client <- function(cfg = dairh_config_get(), system_prompt = NULL) {
       api_headers = headers,
       echo = "none"
     )
+  } else if (identical(provider, "magpie")) {
+    # 0.12 magpie \u672C\u5730\u7F51\u5173\uFF1A\u8D70\u5B83\u7684 OpenAI \u517C\u5BB9\u5165\u53E3\u3002base_url \u7559\u7A7A = \u81EA\u52A8\u53D1\u73B0\uFF0C
+    # api_key \u7559\u7A7A = \u516C\u5F00\u5360\u4F4D\u7B26\uFF08R/magpie.R\uFF09\u3002\u56DE\u5199 base_url \u8BA9\u7528\u91CF\u8D26\u672C\u8BB0\u5B9E\u9645\u5730\u5740\u3002
+    base_url <- .dairh_magpie_base_url_cfg(cfg)
+    .dai_make_openai_compatible(
+      base_url = base_url,
+      name = "DaiRH",
+      system_prompt = system_prompt,
+      key = .dairh_magpie_api_key(cfg),
+      model = model,
+      params = params,
+      headers = character(0)
+    )
   } else {
-    stop("\u672A\u77E5\u7684 provider: ", cfg$provider, "\uFF08\u5E94\u4E3A ollama / openai_compatible / openai / anthropic\uFF09",
+    stop("\u672A\u77E5\u7684 provider: ", cfg$provider, "\uFF08\u5E94\u4E3A ollama / openai_compatible / openai / anthropic / magpie\uFF09",
       call. = FALSE
     )
   }
@@ -196,6 +212,7 @@ dairh_client <- function(cfg = dairh_config_get(), system_prompt = NULL) {
 #' \u5217\u51FA\u5F53\u524D\u7AEF\u70B9\u53EF\u7528\u7684\u6A21\u578B
 #'
 #' Ollama \u8D70 `/api/tags`\uFF0COpenAI \u517C\u5BB9\u7AEF\u70B9\u8D70 `GET /models`\u3002
+#' provider = "magpie"\uFF080.12\uFF09\u65F6\u5730\u5740\u81EA\u52A8\u53D1\u73B0\u3001key \u7F3A\u7701\u4E3A\u516C\u5F00\u5360\u4F4D\u7B26\uFF0C\u540C\u6837\u8D70 `GET /models`\u3002
 #' \u8BF7\u6C42\u5931\u8D25\u65F6\u8FD4\u56DE character(0)\uFF08\u4E0D\u62A5\u9519\uFF0CUI \u53EF\u663E\u793A\u7A7A\u5217\u8868\uFF09\u3002
 #'
 #' @param cfg \u914D\u7F6E\u5BF9\u8C61\uFF08dairh_config_get() \u7684\u7ED3\u679C\u6216\u540C\u6784\u5B57\u6BB5\u7684 list\uFF09\u3002
@@ -207,11 +224,19 @@ dairh_client <- function(cfg = dairh_config_get(), system_prompt = NULL) {
 dairh_list_models <- function(cfg = dairh_config_get(), timeout_s = 10) {
   base_url <- .dai_strip_url(cfg$base_url %||% "")
   provider <- .dairh_norm_provider(cfg$provider)
+  # 0.12 magpie \u672C\u5730\u7F51\u5173\uFF1A\u5730\u5740\u81EA\u52A8\u53D1\u73B0\u3001key \u7F3A\u7701\u4E3A\u516C\u5F00\u5360\u4F4D\u7B26\uFF0C\u6E05\u5355\u8D70 OpenAI \u517C\u5BB9\u7684 GET /models
+  is_magpie <- identical(provider, "magpie")
+  if (is_magpie) {
+    base_url <- .dai_strip_url(.dairh_magpie_base_url_cfg(cfg))
+    provider <- "openai_compatible"
+  }
+  # 0.12 \u4FEE\u590D\uFF1A\u8BF7\u6C42\u8DEF\u5F84\u624B\u5DE5\u62FC\u63A5\u3002httr2::req_url_path() \u662F\u201C\u66FF\u6362\u201D\u8DEF\u5F84\u800C\u975E\u8FFD\u52A0\u2014\u2014
+  # base_url \u4EE5 /v1 \u7ED3\u5C3E\u65F6\uFF08OpenAI\u3001Kimi\u3001qwen \u9884\u8BBE\u3001Ollama \u7684 /v1 \u56DE\u843D\u3001magpie\uFF09
+  # \u4F1A\u628A /v1 \u5403\u6389\uFF0C\u8BF7\u6C42\u6253\u5230 {host}/models \u800C 404\uFF080.6 \u8D77\u5373\u5982\u6B64\uFF0C\u56DE\u73AF\u7F51\u5173\u6D4B\u8BD5\u63EA\u51FA\uFF09\u3002
   models <- tryCatch(
     {
       if (identical(provider, "ollama")) {
-        resp <- httr2::request(base_url) |>
-          httr2::req_url_path("api/tags") |>
+        resp <- httr2::request(paste0(base_url, "/api/tags")) |>
           httr2::req_timeout(timeout_s) |>
           httr2::req_perform()
         body <- httr2::resp_body_json(resp)
@@ -223,8 +248,7 @@ dairh_list_models <- function(cfg = dairh_config_get(), timeout_s = 10) {
       } else if (identical(provider, "anthropic")) {
         # Anthropic Messages \u539F\u751F\u5217\u6A21\u578B\uFF1AGET {base_url}/models\uFF0C
         # \u8BA4 x-api-key + anthropic-version\uFF08Bearer \u4E0D\u6536\u2014\u20140.9 \u5B9E\u6D4B\uFF09\u3002
-        req <- httr2::request(base_url) |>
-          httr2::req_url_path("models") |>
+        req <- httr2::request(paste0(base_url, "/models")) |>
           httr2::req_timeout(timeout_s)
         key <- dairh_api_key_value(cfg)
         if (nzchar(key)) {
@@ -240,8 +264,8 @@ dairh_list_models <- function(cfg = dairh_config_get(), timeout_s = 10) {
         out[!is.na(out)]
       } else {
         key <- dairh_api_key_value(cfg)
-        req <- httr2::request(base_url) |>
-          httr2::req_url_path("models") |>
+        if (is_magpie && !nzchar(key)) key <- .dairh_magpie_key
+        req <- httr2::request(paste0(base_url, "/models")) |>
           httr2::req_timeout(timeout_s)
         if (nzchar(key)) {
           req <- req |> httr2::req_headers(Authorization = paste("Bearer", key))

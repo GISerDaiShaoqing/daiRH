@@ -17,5 +17,6 @@ dairh_list_models(cfg = dairh_config_get(), timeout_s = 10)
 }
 \description{
 Ollama 走 \verb{/api/tags}，OpenAI 兼容端点走 \code{GET /models}。
+provider = "magpie"（0.12）时地址自动发现、key 缺省为公开占位符，同样走 \code{GET /models}。
 请求失败时返回 character(0)（不报错，UI 可显示空列表）。
 }

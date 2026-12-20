@@ -16,9 +16,9 @@
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="daiRH — RStudio LLM Agent">
-<meta name="description" content="把能读写文件、运行代码、查文档的对话式编程 Agent 装进 RStudio Viewer 面板。 基于 ellmer + shinychat，支持任意 OpenAI 兼容端点（Ollama / DeepSeek / GLM / Kimi / OpenAI…）。
+<meta name="description" content="把能读写文件、运行代码、查文档的对话式编程 Agent 装进 RStudio Viewer 面板。 基于 ellmer + shinychat，支持任意 OpenAI 兼容端点（Ollama / DeepSeek / GLM / Kimi / OpenAI…）；0.12 起内置 magpie 本地网关支持（地址自动发现）。
 ">
-<meta property="og:description" content="把能读写文件、运行代码、查文档的对话式编程 Agent 装进 RStudio Viewer 面板。 基于 ellmer + shinychat，支持任意 OpenAI 兼容端点（Ollama / DeepSeek / GLM / Kimi / OpenAI…）。
+<meta property="og:description" content="把能读写文件、运行代码、查文档的对话式编程 Agent 装进 RStudio Viewer 面板。 基于 ellmer + shinychat，支持任意 OpenAI 兼容端点（Ollama / DeepSeek / GLM / Kimi / OpenAI…）；0.12 起内置 magpie 本地网关支持（地址自动发现）。
 ">
 <meta property="og:image" content="https://gisersqdai.top/daiRH/reference/figures/logo.png">
 <meta property="og:image:alt" content="daiRH logo">
@@ -31,7 +31,7 @@
 
     <a class="navbar-brand me-2" href="index.html">daiRH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.11.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.12.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -95,6 +95,7 @@
 <p>把一个能<strong>读写文件、运行代码、查文档</strong>的对话式编程 Agent 直接装进 RStudio 的 Viewer 面板。</p>
 <ul>
 <li>任何 <strong>OpenAI 兼容</strong>端点都能接：Ollama（本机/局域网）、DeepSeek、智谱 GLM、Kimi、OpenAI、自建网关都只是”填 <code>base_url</code> + 模型名”的事</li>
+<li>0.12 起内置 <a href="https://github.com/yetone/magpie" class="external-link">magpie</a> 本地网关：provider 单选里多一行 <code>magpie</code>，网关地址自动发现，各家模型一张 <code>provider/model</code> 清单</li>
 <li>底层流水线：<a href="https://ellmer.tidyverse.org" class="external-link">ellmer</a>（对话/工具调用）+ <a href="https://posit-dev.github.io/shinychat/" class="external-link">shinychat</a>（流式聊天气泡）+ <a href="https://callr.r-lib.org" class="external-link">callr</a>（子进程安全执行）</li>
 </ul>
 <div class="section level2">
@@ -178,12 +179,11 @@
 <tbody>
 <tr>
 <td><code>provider</code></td>
-<td>四选（0.9 起）：<code>ollama</code>（走 <code>chat_ollama</code>）、<code>openai_compatible</code>（Chat Completions：DeepSeek/GLM/Kimi/任意兼容网关）、<code>openai</code>（Responses 协议，请求 <code>{base_url}/responses</code>）、<code>anthropic</code>（Messages 协议，请求 <code>{base_url}/messages</code>）；也接受网关模板 id（<code>opencode-go-chat/messages/responses</code> 自动归一）</td>
+<td>五选（0.12 起）：<code>ollama</code>（走 <code>chat_ollama</code>）、<code>openai_compatible</code>（Chat Completions：DeepSeek/GLM/Kimi/任意兼容网关）、<code>openai</code>（Responses 协议，请求 <code>{base_url}/responses</code>）、<code>anthropic</code>（Messages 协议，请求 <code>{base_url}/messages</code>）、<code>magpie</code>（本地网关：走它的 OpenAI 兼容入口，地址自动发现）；也接受网关模板 id（<code>opencode-go-chat/messages/responses</code> 自动归一）</td>
 </tr>
 <tr>
 <td><code>base_url</code></td>
-<td>如 <code>http://localhost:11434</code>（本机 Ollama）、<code>https://api.deepseek.com</code>
-</td>
+<td>如 <code>http://localhost:11434</code>（本机 Ollama）、<code>https://api.deepseek.com</code>；provider 为 <code>magpie</code> 时留空 = 自动发现（填 <code>auto</code> 同义）</td>
 </tr>
 <tr>
 <td><code>model</code></td>
@@ -205,7 +205,7 @@
 <td>
 <code>api_key</code> / <code>api_key_env</code>
 </td>
-<td>key 直填，或写环境变量名（如 <code>DAI_API_KEY</code>）；Ollama 可留空</td>
+<td>key 直填，或写环境变量名（如 <code>DAI_API_KEY</code>）；Ollama 可留空；magpie 留空 = 公开占位符</td>
 </tr>
 <tr>
 <td><code>temperature</code></td>
@@ -255,6 +255,10 @@
 <td>轻量模型起标题（0.9；留空 = 主模型；填便宜模型名省起标题的账，用量账本按它分账）</td>
 </tr>
 <tr>
+<td><code>compact_model</code></td>
+<td>压缩摘要用的模型（0.12；留空 = 主模型；填轻量模型省额度——压缩是一次真实的模型请求，用量账本按模型分账）</td>
+</tr>
+<tr>
 <td><code>show_thinking</code></td>
 <td>是否显示模型思考过程（0.9；默认开；关 = 面板不渲染折叠思考块，重开面板生效）</td>
 </tr>
@@ -298,7 +302,7 @@
 </tr>
 <tr>
 <td><code>image_results</code></td>
-<td>图片进对话（0.11，默认开）：关 = 纯文本模型模式——show_plot 只回文本（给出文件路径），图片不进对话/存档；历史会话不做启动剥离（界面显示保留，模型侧可用手动工具清理）</td>
+<td>图片进对话（0.11，默认开）：关 = 纯文本模型模式——show_plot 只回文本（给出文件路径），图片不进对话/存档；历史会话不做启动剥离（界面显示保留，模型侧可用手动工具清理）；保存后即时生效</td>
 </tr>
 <tr>
 <td><code>delegate_model</code></td>
@@ -312,6 +316,12 @@
 </tr>
 <tr>
 <td>
+<code>review</code> / <code>review_model</code> / <code>review_tools</code>
+</td>
+<td>工具参数 LLM 审查（0.12，<strong>默认关</strong>）：开了之后名单内工具（默认 <code>create_file / edit_file / delete_file / run_r_code</code>）执行前先把”工具名 + 参数”发给一个模型判一次，判危险就拦截、理由回给模型。<code>review_model</code> 留空 = 主模型（建议填轻量模型，需走 OpenAI 兼容入口：Ollama / OpenAI 兼容 / OpenAI / magpie）。每次多一次模型请求（10 秒上限），可能误拦；审查失败、超时、回话看不懂一律放行</td>
+</tr>
+<tr>
+<td>
 <code>delegate_provider</code> / <code>delegate_base_url</code> / <code>delegate_api_key_env</code>
 </td>
 <td>子代理跨网关接入面（0.10；留空 = 跟主网关）；第二把 key 只经环境变量名</td>
@@ -322,12 +332,25 @@
 </td>
 <td>起标题跨网关接入面（0.10；留空 = 跟主网关）；用量 JSONL 带 <code>base_url</code> 列分账</td>
 </tr>
+<tr>
+<td>
+<code>compact_provider</code> / <code>compact_base_url</code> / <code>compact_api_key_env</code>
+</td>
+<td>压缩摘要跨网关接入面（0.12；留空 = 跟主网关）</td>
+</tr>
 </tbody>
 </table>
+<p>保存设置时，<strong>工具与提示词类</strong>字段当场换到运行中的会话上，不用重开面板（0.12）： <code>image_results</code>、<code>allow_edit</code> / <code>allow_run</code>、<code>restrict_paths</code>、<code>allow_subagent</code> / <code>subagent_max_steps</code>、<code>max_steps</code>、<code>review</code>、<code>system_prompt_extra</code>、<code>project_brief</code>。 模型、网关、思考强度、批准门、起标题/压缩用的模型等仍需重开面板；会话正在回复时 保存，全部设置都等重开面板后生效。</p>
 <blockquote>
-<p>网页版白嫖路线：本地起任意 “web → OpenAI 兼容” 网关，设置里 provider 选 <code>OpenAI 兼容</code>、<code>base_url</code> 指过去即可，插件零改动。</p>
+<p><strong>本地网关路线（推荐给”多家订阅、多把 key”的用户）</strong>：<a href="https://github.com/yetone/magpie" class="external-link">magpie</a> 把各家 API key、订阅额度与本地模型池成一张 <code>provider/model</code> 清单，本机同时说 OpenAI Chat / Responses / Anthropic Messages 三种协议。daiRH 0.12 起内置它——设置里 provider 选 <code>magpie</code> 即可，网关地址自动发现。其他任意 “web → OpenAI 兼容” 网关 照旧能接：provider 选 <code>OpenAI 兼容</code>、<code>base_url</code> 指过去即可，插件零改动。</p>
 </blockquote>
 <p><strong>OpenCode Go 套餐接入</strong>：设置里选 <code>opencode.go</code> 预设（自动填 <code>https://opencode.ai/inference/go/openai/v1</code> + <code>glm-5.3-flash</code>）， <strong>API key 自己填</strong>（key 直填，或填环境变量名——想和 codex 完全同源就在 “API Key” 框里填 <code>env:变量名</code>）。该网关走 OpenAI 兼容协议（实测 <code>/chat/completions</code> 可用；未提供 <code>GET /models</code>，故”列出模型”在此预设下 回退到内置模型清单，点选回填、手填仍然可用）。网关要求 <code>x-opencode-session</code> 会话头，插件已自动 生成（每个面板一次会话 ID，无需配置）。注意额度按”次”计：面板每次成功 回复消耗 1 次。若报 <code>401 Invalid credential</code>，去 opencode.ai 控制台核对 Go 计划的 API key（网页登录 cookie 不是 key）。</p>
+<p><strong>magpie 本地网关接入</strong>（0.12）：设置里 provider 选 <code>magpie</code>，两格都可以留空—— <code>base_url</code> <strong>留空 = 自动发现</strong>（daiRH 去读 magpie 自己的配置：官方环境变量 <code>MAGPIE_ADDR</code>、配置里的端口、网关启动记录，依次都读不到才退回它的公开默认地址 <code>127.0.0.1:3425</code>；全程只读本地文件，不发网络请求），<code>API Key</code> <strong>留空 = 公开 占位符</strong>（在 magpie 里自建过网关 key 的，填自己的）。点”列出模型”即见全部 <code>provider/model</code> 清单（自动路由组 <code>auto/…</code> 也在其中），照常点选回填。不写死地址 是因为 magpie 的默认端口 3425 在 Windows 上常落进系统保留段、被迫改掉——daiRH 每次构造客户端时才解析，magpie 换端口后重开面板即生效。要指到另一台机器上的 magpie 时，<code>base_url</code> 填具体地址即为手动覆盖。安装与订阅添加见 <a href="https://usemagpie.ai/docs/start" class="external-link">magpie 文档</a>。</p>
+<p>想让 daiRH 出现在 magpie 的 <strong>Agent 页</strong>（在 magpie 里给 daiRH 选模型、按 agent 记账）：</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu">daiRH</span><span class="fu">::</span><span class="fu"><a href="reference/dairh_magpie_plugin.html">dairh_magpie_plugin</a></span><span class="op">(</span><span class="op">)</span>    <span class="co"># 生成本机的 Agent 插件文件</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">p</span>, <span class="st">"command"</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span>        <span class="co"># 复制到终端执行：magpie plugin add "&lt;路径&gt;"</span></span></code></pre></div>
+<p>之后在 magpie 的 Agent 页给 daiRH 选模型，magpie 会把 <code>provider</code>、<code>model</code> 与 daiRH 专属的网关 key 写进 daiRH 的 config.json（在 magpie 里切回自己的模型或 断开时原样还原），重开面板生效；面板用的已安装 daiRH 需 ≥ 0.12。magpie 是 第三方项目（MIT 开源），与 daiRH 无关联；它把订阅额度池化给各个 agent 使用， 是否合规取决于各厂商的服务条款，请自行核对。</p>
 </div>
 <div class="section level2">
 <h2 id="架构dairh-是一个真正的-harness">架构：daiRH 是一个真正的 harness<a class="anchor" aria-label="anchor" href="#%E6%9E%B6%E6%9E%84dairh-%E6%98%AF%E4%B8%80%E4%B8%AA%E7%9C%9F%E6%AD%A3%E7%9A%84-harness"></a>
@@ -341,7 +364,7 @@
 <h3 id="自定义工具">自定义工具<a class="anchor" aria-label="anchor" href="#%E8%87%AA%E5%AE%9A%E4%B9%89%E5%B7%A5%E5%85%B7"></a>
 </h3>
 <p>把项目特有的能力教给 Agent：</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/dairh_register_tool.html">dairh_register_tool</a></span><span class="op">(</span></span>
 <span>  <span class="st">"load_my_data"</span>,</span>
 <span>  <span class="kw">function</span><span class="op">(</span><span class="va">path</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"OK: 已加载 "</span>, <span class="va">path</span><span class="op">)</span>,</span>
@@ -358,7 +381,7 @@
 <li>
 <code>post_tool</code>：<code>function(name, args, result)</code>，返回字符串即替换工具结果（如脱敏）</li>
 </ul>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/dairh_add_hook.html">dairh_add_hook</a></span><span class="op">(</span><span class="st">"pre_tool"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">name</span>, <span class="va">args</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="kw">if</span> <span class="op">(</span><span class="va">name</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"read_file"</span>, <span class="st">"edit_file"</span><span class="op">)</span> <span class="op">&amp;&amp;</span></span>
 <span>      <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"Renviron|\\.env$"</span>, <span class="va">args</span><span class="op">$</span><span class="va">path</span> <span class="op"><a href="https://rdrr.io/r/base/Control.html" class="external-link">%||%</a></span> <span class="st">""</span><span class="op">)</span><span class="op">)</span> <span class="st">"敏感文件禁止读写"</span></span>
@@ -422,7 +445,7 @@
 <h3 id="调用轨迹trace">调用轨迹（trace）<a class="anchor" aria-label="anchor" href="#%E8%B0%83%E7%94%A8%E8%BD%A8%E8%BF%B9trace"></a>
 </h3>
 <p>每次工具调用的参数、耗时、结果摘要、是否被拦截都写进 jsonl；硬预算回合重置 （turn_reset）和面板清空对话（session_reset）也会留痕：</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">daiRH</span><span class="fu">::</span><span class="fu"><a href="reference/dairh_trace_path.html">dairh_trace_path</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># 当前/最近一次会话的 trace 文件</span></span>
 <span><span class="fu">daiRH</span><span class="fu">::</span><span class="fu"><a href="reference/dairh_trace.html">dairh_trace</a></span><span class="op">(</span><span class="fl">10</span><span class="op">)</span>      <span class="co"># 最近 10 条记录（data.frame）</span></span></code></pre></div>
 <p>文件在 <code>tools::R_user_dir("daiRH", "cache")/traces/</code>，可在设置里关掉（trace = 否）。</p>
@@ -431,7 +454,7 @@
 <h3 id="tools_profile后台模式的自定义通道">tools_profile：后台模式的自定义通道<a class="anchor" aria-label="anchor" href="#tools_profile%E5%90%8E%E5%8F%B0%E6%A8%A1%E5%BC%8F%E7%9A%84%E8%87%AA%E5%AE%9A%E4%B9%89%E9%80%9A%E9%81%93"></a>
 </h3>
 <p>后台模式的面板跑在独立子进程里，主会话的注册对它不可见。把注册代码写进一个 R 脚本（推荐用绝对路径），设置里 <code>tools_profile</code> 指向它——每次面板启动自动 source（同一进程同一文件只执行一次，改动后重开面板生效）：</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># C:/Users/me/dairh-profile.R</span></span>
 <span><span class="fu"><a href="reference/dairh_register_tool.html">dairh_register_tool</a></span><span class="op">(</span><span class="st">"load_my_data"</span>, <span class="va">...</span>, overwrite <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/dairh_add_hook.html">dairh_add_hook</a></span><span class="op">(</span><span class="st">"pre_tool"</span>, <span class="va">...</span>, name <span class="op">=</span> <span class="st">"guard-env"</span><span class="op">)</span></span></code></pre></div>
@@ -440,19 +463,23 @@
 <h3 id="会话历史抽屉后台面板">会话历史抽屉（后台面板）<a class="anchor" aria-label="anchor" href="#%E4%BC%9A%E8%AF%9D%E5%8E%86%E5%8F%B2%E6%8A%BD%E5%B1%89%E5%90%8E%E5%8F%B0%E9%9D%A2%E6%9D%BF"></a>
 </h3>
 <p>后台面板聊天区左上角的时钟按钮打开多会话抽屉：列表 / 搜索 / 切换 / 新建 / 重命名 / 删除。对话轮次（含工具调用链）持久化在 <code>tools::R_user_dir("daiRH", "data")/conversations</code>，重开面板自动续接最近一次 会话；单轮硬预算按新会话重新计。设置里 <code>history</code> 可整体关掉，<code>history_title</code> 控制 LLM 自动命名。gadget / CLI 模式不持久化。</p>
+<p>哪一卷历史打不开时（典型报错 <code>Could not open conversation: Unsupported version 1.</code>），在控制台跑一次体检（0.12）：</p>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/dairh_history_check.html">dairh_history_check</a></span><span class="op">(</span><span class="op">)</span>               <span class="co"># 哪些会话的哪几行无法重放；不动任何文件</span></span>
+<span><span class="fu"><a href="reference/dairh_history_check.html">dairh_history_check</a></span><span class="op">(</span>repair <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>  <span class="co"># 只修"版本号类型不对"这一类：先备份、再校验、才落盘</span></span></code></pre></div>
+<p>面板启动时不会自动改写任何存档；<code>repair = TRUE</code> 也只修它能验证的那一类问题 （修前在会话目录留 <code>turns.jsonl.pre-repair.bak</code>），会话里另有问题的整卷原样保留、 只报告。</p>
 </div>
 <div class="section level3">
 <h3 id="上下文压缩与-token-计量">上下文压缩与 token 计量<a class="anchor" aria-label="anchor" href="#%E4%B8%8A%E4%B8%8B%E6%96%87%E5%8E%8B%E7%BC%A9%E4%B8%8E-token-%E8%AE%A1%E9%87%8F"></a>
 </h3>
-<p>长会话把上下文撑大后，点输入框右侧的<strong>压缩上下文</strong>（CLI 用 <code>/compact</code>）： 主模型把本会话（含工具调用链）总结成一份结构化摘要（一次性无工具 Chat， 1 次请求），模型上下文替换为摘要，单轮硬预算重置；压缩在<strong>同一个抽屉 条目内原地完成</strong>（标题不变），压缩前自动把原对话完整备份为抽屉的 「（压缩前备份）」条目可随时找回；确认后弹窗转圈显示进度（摘要是一次 模型请求，可能需要十几秒到一分钟）。标题栏同时 显示<strong>累计 token（输入/ 输出）</strong>与<strong>上下文占用</strong>（最近一次请求的完整 prompt——input 与缓存命中 cache_read 之和，缓存命中的部分照样占窗口；0.8 修：缓存计费网关的 input 只是未命中增量）；在设置里填上模型的 <code>context_window</code> 后，还会显示”上下文 45k / 1M (4.5%)“这样的容量百分比。</p>
+<p>长会话把上下文撑大后，点输入框右侧的<strong>压缩上下文</strong>（CLI 用 <code>/compact</code>）： 主模型（设置里填了 <code>compact_model</code> 就用那个轻量模型）把本会话（含工具调用链） 总结成一份结构化摘要（一次性无工具 Chat， 1 次请求），模型上下文替换为摘要，单轮硬预算重置；压缩在<strong>同一个抽屉 条目内原地完成</strong>（标题不变），压缩前自动把原对话完整备份为抽屉的 「（压缩前备份）」条目可随时找回；确认后弹窗转圈显示进度（摘要是一次 模型请求，可能需要十几秒到一分钟）。标题栏同时 显示<strong>累计 token（输入/ 输出）</strong>与<strong>上下文占用</strong>（最近一次请求的完整 prompt——input 与缓存命中 cache_read 之和，缓存命中的部分照样占窗口；0.8 修：缓存计费网关的 input 只是未命中增量）；在设置里填上模型的 <code>context_window</code> 后，还会显示”上下文 45k / 1M (4.5%)“这样的容量百分比。</p>
 <p>每次模型请求的 token 用量（含工具循环每次调用、会话起标题、子代理）都会 追加一行 jsonl 到 <code>tools::R_user_dir("daiRH", "data")/usage/usage.jsonl</code> （<code>source/model/ok/input/output/cache_read[/reasoning_tokens/cost/duration_s/tok_per_s]</code>， 与按次计费网关的对账口径一致；0.7 起附带请求时长与输出速度，0.9 起附带 推理（思维链）token 明细——已含在 output 内的拆分列，端点未上报时省略）； 环境变量 <code>DAIRH_USAGE_LOG=0</code> 整体关闭。请求出错不记（错误请求网关也不计费）。</p>
 </div>
 <div class="section level3">
 <h3 id="路线图">路线图<a class="anchor" aria-label="anchor" href="#%E8%B7%AF%E7%BA%BF%E5%9B%BE"></a>
 </h3>
 <ul>
-<li>小模型分担杂务（压缩摘要、参数审查走轻量模型；<code>delegate_model</code> 已覆盖 子代理委派、0.9 的 <code>title_model</code> 已覆盖会话标题）</li>
-<li>子代理并发委派；工具参数安全审查（默认关闭的 pre_tool 审查钩子）； 思考强度的会话内热切换（等 ellmer 提供 params 热改口）</li>
+<li>思考强度的会话内热切换（等 ellmer 提供 params 热改口）；不重开面板就切换模型</li>
 </ul>
 </div>
 </div>
@@ -464,6 +491,9 @@
 <li>
 <code>run_r_code</code> 在 <strong>callr 子进程</strong>执行：不污染 RStudio 会话、可设超时（5–600s）、结果只回传文本</li>
 <li>所有工具失败都以 <code>FAIL: ...</code> 文本回传给模型（不会炸面板），模型按提示自我修正</li>
+<li>变更前批准门（<code>confirm</code>，默认关）：写/执行类工具执行前弹批准卡，等你点头</li>
+<li>工具参数 LLM 审查（<code>review</code>，0.12，<strong>默认关</strong>）：名单内工具执行前先让一个模型判 一次，判危险就拦截、理由回给模型。它是辅助而不是防线——会误判，每次多等 2–3 秒， 审查失败或超时一律放行；默认只审 <code>create_file / edit_file / delete_file / run_r_code</code>
+</li>
 </ul>
 </div>
 <div class="section level2">
@@ -482,10 +512,10 @@
 <div class="section level2">
 <h2 id="开发">开发<a class="anchor" aria-label="anchor" href="#%E5%BC%80%E5%8F%91"></a>
 </h2>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">devtools</span><span class="fu">::</span><span class="fu"><a href="https://devtools.r-lib.org/reference/load_all.html" class="external-link">load_all</a></span><span class="op">(</span><span class="st">"path/to/daiRH"</span><span class="op">)</span></span>
 <span><span class="fu">testthat</span><span class="fu">::</span><span class="fu"><a href="https://testthat.r-lib.org/reference/test_dir.html" class="external-link">test_dir</a></span><span class="op">(</span><span class="st">"path/to/daiRH/tests/testthat"</span>, package <span class="op">=</span> <span class="st">"daiRH"</span><span class="op">)</span></span></code></pre></div>
-<p>代码结构见 <code>R/</code>：<code>config.R</code>（配置/预设）、<code>client.R</code>（provider 与模型列表）、 <code>harness.R</code>（工具注册表/钩子/硬预算/trace，harness 核心）、<code>tools_agent.R</code>（13 个内置工具）、 <code>gate.R</code>（变更前批准门）、<code>agent.R</code>（系统提示/会话组装）、<code>mode.R</code>（计划/构建模式与热切换）、<code>context.R</code>（RStudio 上下文）、 <code>app_shiny.R</code>（面板与设置）、<code>background.R</code>（后台模式与面板进程管理）、 <code>cli.R</code>（控制台 CLI）、<code>addin.R</code>（Addin 入口，注册于 <code>inst/rstudio/addins.dcf</code>）。 维护约定与常用命令见 <a href="AGENTS.html"><code>AGENTS.md</code></a>。</p>
+<p>代码结构见 <code>R/</code>：<code>config.R</code>（配置/预设）、<code>client.R</code>（provider 与模型列表）、 <code>magpie.R</code>（magpie 网关地址发现与 Agent 插件生成）、<code>history.R</code>（历史会话体检）， <code>harness.R</code>（工具注册表/钩子/硬预算/trace，harness 核心）、<code>tools_agent.R</code>（13 个内置工具）、 <code>gate.R</code>（变更前批准门）、<code>agent.R</code>（系统提示/会话组装）、<code>mode.R</code>（计划/构建模式与热切换）、<code>context.R</code>（RStudio 上下文）、 <code>app_shiny.R</code>（面板与设置）、<code>background.R</code>（后台模式与面板进程管理）、 <code>cli.R</code>（控制台 CLI）、<code>addin.R</code>（Addin 入口，注册于 <code>inst/rstudio/addins.dcf</code>）。 维护约定与常用命令见 <a href="AGENTS.html"><code>AGENTS.md</code></a>。</p>
 </div>
 <div class="section level2">
 <h2 id="作者">作者<a class="anchor" aria-label="anchor" href="#%E4%BD%9C%E8%80%85"></a>

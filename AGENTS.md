@@ -19,6 +19,10 @@
 
 1. **代码、文档、测试、示例、issue 文案里不得出现**：内网/校园服务器地址、
    任何 API key、密钥样式的字面量。默认端点一律 `http://localhost:11434`。
+   唯一例外是公开占位信息：magpie 网关的公开默认地址 `http://127.0.0.1:3425/v1`
+   与其公开占位 key `magpie`（不是密钥；同类先例是 `R/client.R` 里 Ollama 的
+   `not-needed`）。magpie 的密钥文件（providers.json / logins.json 等）一律
+   不读、不打印。
 2. **密钥只放用户自己的 config.json 或环境变量**（`api_key_env` /
    `env:变量名`），仓库与包产物里永远没有密钥副本。
 3. **git 由维护者本人执行**（commit / push / tag）。助手只改文件、跑测试，
@@ -26,6 +30,16 @@
 4. `R CMD check` 维持四平台零 ERROR 零 WARNING；新增依赖必须给下限版本
    并说明理由。
 5. 测试新增用例全 ASCII（中文一律走 `\uXXXX` 转义，见编码管线）。
+   testthat 的四条实测坑（0.12，R 4.6.1）：
+   - 测试文件顶层的助手函数只有**带点前缀**的（`.hc_line` 这种）才进得了
+     `test_that` 的环境——不带点的报 "object not found"。
+   - `pkg:::x$y <- v` 这种带 `:::` 的复合赋值会报 "object 'pkg' not found"——
+     先 `h <- pkg:::x` 再 `h$y <- v`；`withr::defer()` 里的表达式同样适用。
+   - 不要拿 `.dairh_tool_invoke(name, tools$name, …)` 去调一个已包装的工具：
+     包装层内部还会再 invoke 一次，pre_tool 钩子跑两遍（审查请求翻倍、超时翻倍）。
+     直接 `tools$name(args)`，或传未包装的原函数。
+   - 正则别在方括号里写 `\s`：TRE 不认，C locale 下带中文的字符类也不可靠——
+     逐字符比较（见 `.dairh_strip_lead`）。
 
 ## 编码管线（本项目最关键的约定）
 
@@ -44,6 +58,14 @@
   ```
 
   它按字节流把 .Rd 里的转义重新解码。
+- **roxygen 注释的反引号代码段里不要放中文**（0.12 实测）：R 源是 `\uXXXX`
+  形态，roxygen 在 `\verb{}` 里会把反斜杠翻倍成 `\\u8DEF`，fix_rd 解码后剩
+  `\路`——未知宏，字节扫描与 `parse()` 都查不出。代码段只写 ASCII，中文放到
+  代码段外。事后扫描：`perl -CSD -ne 'print if /\\[^\x00-\x7F]/' man/*.Rd`
+  应无输出。
+- 新生成的 Rd 若被 fix_rd 弄出「`\name{}` 后多一空行、`\encoding` 与 `\alias`
+  挤在同一行」，是 roxygen 对新文件写 LF、而 fix_rd 的插入位置按 CRLF 设计：
+  先把该文件转成 CRLF 再跑 fix_rd。
 - 两轨不可混：R 源转义、Rd 字面。CI 已经用翻车现场验证过这个分工。
 - ASCII 红线用**字节扫描**验证：Git Bash 的 `grep` 实为 ugrep，对 UTF-8 的
   `[^[:print:][:space:]]` 检查假阴性（0.9 差点带上车，as-cran 的
@@ -67,23 +89,27 @@
 
 | 文件 | 职责 |
 |---|---|
-| `R/config.R` | 配置读写/预设表（`DAI_LLM_PRESETS`）/coerce 模板（0.9 加 `compact_hint`/`title_model`；0.10 加 `confirm`/`confirm_timeout`/`confirm_tools` 与 delegate_*/title_* 跨网关六字段） |
-| `R/client.R` | provider→ellmer 客户端、模型列表、opencode 会话头（0.9 地板 ellmer ≥ 0.5.1：思考强度单通道 params，api_args 旁路已撤）；0.10 起 `.dairh_aux_cfg` 解析跨网关轻量接入面（delegate/title），usage 挂点带 `base_url` |
+| `R/config.R` | 配置读写/预设表（`DAI_LLM_PRESETS`）/coerce 模板（0.9 加 `compact_hint`/`title_model`；0.10 加 `confirm`/`confirm_timeout`/`confirm_tools` 与 delegate_*/title_* 跨网关六字段；0.12 加 compact_* 四字段） |
+| `R/client.R` | provider→ellmer 客户端、模型列表、opencode 会话头（0.9 地板 ellmer ≥ 0.5.1：思考强度单通道 params，api_args 旁路已撤）；0.10 起 `.dairh_aux_cfg` 解析跨网关轻量接入面（delegate/title），usage 挂点带 `base_url`；0.12 加 magpie 分支，`dairh_list_models` 的路径改为手工拼接（`httr2::req_url_path()` 是**替换**不是追加，会吃掉 base_url 末尾的 `/v1`） |
+| `R/magpie.R` | magpie 本地网关（0.12）：地址解析器 `.dairh_magpie_root()`（`MAGPIE_ADDR` > settings.json 的 port > gateway.json 的 addr > 公开默认地址；只读本地文件、不发网络请求、永不报错）、公开占位 key `magpie`、`base_url = "auto"` 占位值（与留空同义）、`dairh_magpie_plugin()` 生成 Agent 插件（模板 `inst/magpie/dairh.agent.js`，字段契约见 usemagpie.ai/docs/plugins；只写文件，不执行外部命令——装插件 `magpie plugin add` 由维护者本人执行） |
 | `R/gate.R` | 批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（mirai worker ⇄ Shiny 主线程），CLI 走终端 y/n，`gate$ask_fn` 可注入自定义后端；超时自动拒绝（向安全侧失败）。卡片可见区只显文件名+行数，变更内容/完整代码进原生 `<details>` 折叠块（0.11，`_brief`/`_detail`）；决策中继子进程由等待段 3s 探针保活（死亡即重启换卡，句柄存 `relay_box` 环境） |
 | `R/harness.R` | 注册表、钩子（拦截/参数改写）、硬预算、trace 写入（harness 核心）；0.10 起工具统一通道在钩子后、执行前挂批准门（trace 记 `gate` 字段） |
 | `R/tools_agent.R` | 内置工具（含 `.dai_path_guard` 路径限制闸；名单与 harness.R 的 `.dairh_builtin_tools()` 保持同步）；run_r_code 子进程带图形预配（`.dairh_graphics_prelude`：**Windows 下**掩码默认 `type="cairo"` 的 png/jpeg/bmp/tiff——嵌套 callr 链里 GDI 设备无显示环境起不来，实测主会话正常而子进程 unable to start png() device；0.11 追修：mac CI 强制 cairo 开设备不报错也不落盘、同进程平台默认正常，**非 Windows 不动 type**，units=px 与目录预检保留全平台；capabilities 在 base 不在 grDevices，写 `grDevices::capabilities` 会静默废掉整个掩码）；show_plot 尊重 image_results 无视觉开关 |
 | `R/agent.R` | 系统提示词、`dairh_new_agent()` 组装 |
-| `R/mode.R` | 计划/构建模式：`.dairh_set_mode()` 热切换核心（复用同一 state env 重建工具集 + `set_system_prompt`/`set_tools` 原地换，trace 记 `mode` 事件）；`.dairh_plan_dropped_tools` 是计划模式物理裁剪清单 |
+| `R/mode.R` | 计划/构建模式：`.dairh_set_mode()` 热切换核心（复用同一 state env 重建工具集 + `set_system_prompt`/`set_tools` 原地换，trace 记 `mode` 事件）；`.dairh_plan_dropped_tools` 是计划模式物理裁剪清单；0.12 `.dairh_apply_cfg()` 同一机制用于"保存设置后把工具/提示词类字段原地应用到运行中的会话"（运行时模式优先于配置里的 mode；trace 记 `apply_cfg`） |
+| `R/review.R` | 工具参数 LLM 审查（0.12，`review` 默认关）：pre_tool 钩子 `__dairh_review`，`.dairh_review_sync()` 随 `dairh_agent_tools()` 同步（主对话/子代理/热切换/保存即时应用同一口径）；判定走裸 HTTP 的 Chat Completions（为了硬超时 10 秒，option `daiRH.review_timeout_s` 供测试），**一律 fail-open**：失败/超时/看不懂/协议不支持全放行；回话只认开头是 DENY/拒绝/拦截/禁止 |
 | `R/handoff.R` | 结构化交接协议（0.11）：task book（主→子）与 report（子→主）双 schema、progress 进度文件（每子一个，工具每步覆写）、handoff 目录读写、changes 分账 glob/计数（徽章/弹窗合并用） |
 | `R/subagent.R` | 子代理委派：单任务薄壳（行为同 0.7）+ `delegate_one` 核心 + tasks 数组调度器（面板>1 件走 swarm——每子一 callr 进程、并发 `delegate_concurrency`、墙钟 `delegate_wall_s`；控制台串行）+ `dairh_delegate_child_main` 子进程入口（结果走文件）；深度锁 1 层、独立预算、0.10 起批准门随委派继承 + delegate_* 跨网关接入面 |
 | `R/skills.R` | 技能库（约定目录 + read_skill 工具的渐进加载） |
-| `R/compact.R` | 上下文压缩核心（transcript 渲染 / 主模型一次性摘要 / set_turns 重水合 / 预算重置；面板按钮与 CLI /compact 共用） |
+| `R/compact.R` | 上下文压缩核心（transcript 渲染 / 一次性摘要 / set_turns 重水合 / 预算重置；面板按钮与 CLI /compact 共用）；0.12 `compact_model` 轻量模型接入面（`.dairh_compact_cfg`：换模型即清空思考强度，compact_* 三字段走 `.dairh_aux_cfg`；trace 的 compact 事件记 `model`） |
+| `R/history.R` | 历史会话体检（0.12）：`dairh_history_check()` 只读地逐行过 ellmer 重放校验器；`repair = TRUE` 只修 recorded `version` 类型不对这一类——先备份 `.pre-repair.bak`、修完再校验才落盘，会话里另有问题的整卷跳过。**面板启动时不做任何自动改写**（维护者明确要求不动历史会话）；写回复用 shinychat 的序列化形态 `serializeJSON(digits = 17)`（实测与现存存档逐字节一致） |
 | `R/usage.R` | token 用量日志（`dairh_client()` 构造时经 `on_request_start`/`on_request_end` 回调对单漏斗挂点；0.7 起行内含 `duration_s`/`tok_per_s`，并把 rate env 挂 `attr(client,".dairh_rate")` 供面板显示 tok/s；0.9 起行内可选 `reasoning_tokens`——从 `turn@json` 原始响应取明细，未上报时整字段省略——另有 `.dairh_ctx_hot` 压缩提示阈值门；`DAIRH_USAGE_LOG=0` 旁路；测试用 `options(daiRH.usage_dir=)` 换目录） |
 | `R/context.R` | RStudio 编辑器上下文/主会话桥；0.8 项目概览（`.dairh_project_brief`：git 快照 system2 / 目录树两层 / 工作区摘要桥接优先，逐项静默降级，进系统提示 `## 项目概览`） |
 | `R/background.R` | 后台模式：callr 面板子进程、能力桥、孤儿回收 |
 | `R/app_shiny.R` | 面板 UI/CSS/设置 modal；shinychat 接线（chat_ui/chat_server）；0.11 起 gate JS 三 handler（append/clear/replace 原地更新）、`panel_gate_ui` 无条件注册 + 中继惰性启动、变更徽章/弹窗按 token 前缀 glob 合并主账本与子分账、设置页 delegate_concurrency/delegate_wall_s |
 | `R/cli.R` | 控制台 CLI（readline 循环 + ellmer 流式回显） |
 | `scripts/` | 维护工具（ascii_escape / fix_rd），已 .Rbuildignore |
+| `dev/` | 维护脚本与视觉源素材（make_logo.R 资产生成 / build_site.R 站点重建 / daiRH-character.png 人物立绘），已 .Rbuildignore；logo 与吉祥物全家桶都从这一张源图派生 |
 | `_pkgdown.yml` + `docs/` | 站点配置与产物（docs 提交进 main） |
 
 ## 常用流程
@@ -91,7 +117,8 @@
 ```sh
 # 1) 单测（必须走 test_local 加载源码包；library(daiRH)+test_dir 跑的是
 #    已安装旧版——0.4 曾因此假红；不要加 --vanilla，C locale 下中文断言两侧
-#    编码表征不一致会出假红）。本地基线：FAIL 0 | WARN 0 | PASS 404
+#    编码表征不一致会出假红）。本地基线（0.12）：212 个 test_that / 1105 条断言，
+#    FAIL 0 | WARN 0
 Rscript -e "testthat::test_local('<包目录>')"
 
 # 2) 装 CI 同参数的本地 R CMD check 门（0.5.1 之前缺这道门发生过：
@@ -117,6 +144,9 @@ powershell -Command "foreach ($v in 'LANG','LC_CTYPE','LC_ALL','LANGUAGE'){Remov
 #    Rscript -e "v <- daiRH:::dairh_quick_prompt('explain');
 #      cat(Encoding(v), head(charToRaw(v), 3), '\n')"
 #    运行时防线：R/zzz.R 的 .onLoad 会把断到 C/POSIX 的 LC_CTYPE 拨回 .UTF-8。
+#    装完必须重启 R 会话（或至少 daiRH::dairh_panel_restart()）再开面板：
+#    已在运行的面板子进程会把启动时加载的代码与内联的 logo/吉祥物用到进程
+#    结束（0.12.0 实测：装完直接看，标题 logo 还是旧版的，误以为资产没换）。
 
 # 4) 手改了 roxygen 注释之后
 Rscript -e "roxygen2::roxygenise('<包目录>' )"   # 再跟 scripts/fix_rd.R
@@ -131,6 +161,16 @@ Rscript -e "roxygen2::roxygenise('<包目录>' )"   # 再跟 scripts/fix_rd.R
 #    R CMD check --as-cran 出 1 条 NOTE（License stub is invalid DCF）——
 #    renv 上 CRAN 即此布局，0 error/0 warning 门禁不受影响。
 #    另：不要再跑 usethis::use_mit_license()，它会把 LICENSE 重置回两行桩。
+#    `_pkgdown.yml` 末尾的 `news.cran_dates: false` 不要删：daiRH 不在 CRAN，
+#    开着会去 crandb.r-pkg.org 查发布时间线，网络抖动时整站重建卡死在
+#    news 页（0.12 实测连续三次 10 秒超时）。
+
+# 6) 改 logo / 吉祥物 / 社交预览卡（包根目录运行）
+#    只改源图 dev/daiRH-character.png 与 dev/make_logo.R 里的构图参数；
+#    先 --preview（产物落仓库外的预览目录，仓库不动）看过，再不带参数正式跑，
+#    最后走第 5 步重建站点。logo.svg / 各尺寸 png / favicon.ico / 面板吉祥物
+#    mascot.png / 社交卡全部由这一张源图派生——不要手改派生文件。
+#    源图不放 pkgdown/favicon/：那里的每个文件都会被原样发布到站点根目录。
 ```
 
 ## 依赖升级适配清单（每次 ellmer/shinychat/shiny 大版本升级照这个走）
@@ -180,6 +220,19 @@ Rscript -e "roxygen2::roxygenise('<包目录>' )"   # 再跟 scripts/fix_rd.R
 必须先让出事件循环画进度弹窗（`later::later` 两段式），否则 Shiny 单线程
 下用户全程无反馈。
 
+**`ellmer::contents_replay()` 的版本校验认类型（0.12 实测）**：`check_recorded()`
+要求 `identical(recorded$version, 1)`——整数 `1L`、字符串 `"1"` 都报
+`Unsupported version 1.`，而打印出来一模一样（曾让两卷历史会话整卷打不开）。
+规矩：凡往 `turns.jsonl` 写回 recorded，一律用 `ellmer::contents_record()` 的
+产物原样序列化，落盘前过一遍 `contents_replay()`（`.dairh_history_strip_images`
+是范本）；测试夹具不许手写假结构——旧夹具就是 `version = 1L`，还把"校验通过"
+断言成了正确答案。
+
+**`httr2::req_url_path()` 是替换不是追加（0.12 实测）**：
+`request("https://x/v1") |> req_url_path("/models")` 得到 `https://x/models`，
+`/v1` 被吃掉。0.6 起"列出模型"因此对一切以 `/v1` 收尾的 base_url 都 404。
+追加用 `req_url_path_append()`，或直接 `request(paste0(base, "/models"))`。
+
 **ellmer 避坑（0.7 实测）**：`chat_openai_compatible` 的 params 白名单不认
 `reasoning_effort`——请求时警告 `Ignoring unsupported parameters` 并静默丢弃
 （`chat_openai`/`chat_ollama` 才原生支持，见 ellmer NEWS #940/#720）。要下发它
@@ -197,7 +250,18 @@ Rscript -e "roxygen2::roxygenise('<包目录>' )"   # 再跟 scripts/fix_rd.R
 provider 实现了它、且仅 otel 遥测路径消费——要明细走 `turn@json` 自取，
 不要碰 provider 层；只挑需要的字段，整个响应体不落盘。
 
-**安装树坑（实测）**：R 装包时不会把 `man/` 拷进安装树——`system.file("man","figures","logo.png")` 在已安装的包里返回空，函数静默退化成无 Logo（无头验证走 load_all 源码目录，测不出这层）。运行时资源双备份：`man/figures/`（源码位置，load_all 可见）+ `inst/figures/`（硬拷贝，安装树一定在），查找函数两条路径都试。
+**安装树坑（实测）**：R 装包时不会把 `man/` 拷进安装树——`system.file("man","figures","logo.png")` 在已安装的包里返回空，函数静默退化成无 Logo（无头验证走 load_all 源码目录，测不出这层）。运行时资源双备份：`man/figures/`（源码位置，load_all 可见）+ `inst/figures/`（硬拷贝，安装树一定在），查找函数两条路径都试。面板默认吉祥物 `mascot.png` 只有安装位一份（`.dai_mascot_uri()` 走 `system.file("figures", …)`，load_all 下 pkgload 会把 `inst/` 映射成安装后的布局，实测可见）。
+
+**视觉资产管线（0.12 实测）**：`logo.svg` 里的人物是裁边、缩放到 448 px 并量化到
+256 色的位图内嵌（文件自包含，约 70 KB）；各尺寸 PNG 与 `favicon.ico` 的每一档
+都从 SVG 原生渲染，不缩 512 的图；渲染走无头 Chrome/Edge，字体与站点一致。
+三个坑：① 开发机的 magick `image_composite()` 不认 `CopyAlpha` 这类合成算子——
+圆形裁切别靠它，用 SVG clipPath 交给浏览器裁；② 无头截图里 CSS
+`border-radius` + `background-image` 不出图，`<img>` 才稳；③ 可重复构建靠脚本里
+的 `png_raw()` / `b64()` 与社交卡的匹配式：magick 写出的 PNG 带 `tIME` 块（写入
+时刻），不去掉则每次生成字节都不同、git 里全是假 diff；jsonlite 的 `base64_enc`
+每 72 字符折一行，内嵌进属性前要拼成单行；社交卡的 logo 块要连同行首缩进一起
+匹配，否则缩进每跑一次叠深 6 格。判据：连跑两遍，14 个产物 md5 全等。
 
 **批准门中继暗坑（0.10.0 实测，2026-12 追修）**：面板批准卡按钮走独立中继子进程
 （callr::r_bg + httpuv 随机端口），三处静默失效叠加起来就是"对话几轮后点允许没

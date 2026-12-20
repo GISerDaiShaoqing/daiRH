@@ -19,5 +19,8 @@ ellmer Chat (R6) 对象
 provider = "ollama" 时使用 \link[ellmer:chat_ollama]{ellmer::chat_ollama}，
 provider = "openai_compatible" 时使用 \link[ellmer:chat_openai_compatible]{ellmer::chat_openai_compatible}
 （DeepSeek / GLM / Kimi / 任意 OpenAI 兼容网关均可）。
+provider = "openai" / "anthropic" 分别走 OpenAI Responses / Anthropic Messages 协议。
+provider = "magpie"（0.12）走 magpie 本地网关的 OpenAI 兼容入口：
+base_url 留空 = 自动发现网关地址，api_key 留空 = 公开占位符。
 这里只构造客户端，不发网络请求。
 }

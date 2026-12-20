@@ -31,6 +31,14 @@
 - [`dairh_list_models()`](https://gisersqdai.top/daiRH/reference/dairh_list_models.md)
   : 列出当前端点可用的模型
 
+## 本地网关（magpie）
+
+把 daiRH 登记到 magpie 本地网关的 Agent 页；provider 选 magpie
+时网关地址自动发现。
+
+- [`dairh_magpie_plugin()`](https://gisersqdai.top/daiRH/reference/dairh_magpie_plugin.md)
+  : 生成 magpie Agent 插件：把 daiRH 登记到 magpie 的 Agent 页
+
 ## 配置与端点
 
 配置持久化、模型列表自动发现、RStudio 上下文与面板能力桥诊断。
@@ -39,6 +47,8 @@
   : 读取 DaiRH 配置
 - [`dairh_config_set()`](https://gisersqdai.top/daiRH/reference/dairh_config_set.md)
   : 写入 DaiRH 配置
+- [`dairh_history_check()`](https://gisersqdai.top/daiRH/reference/dairh_history_check.md)
+  : 历史会话体检：哪些会话的哪几行打不开
 - [`dairh_bridge_test()`](https://gisersqdai.top/daiRH/reference/dairh_bridge_test.md)
   : 自检编辑器上下文快照（诊断用）
 - [`dairh_editor_context_text()`](https://gisersqdai.top/daiRH/reference/dairh_editor_context_text.md)
