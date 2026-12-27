@@ -412,7 +412,7 @@
   .shiny-chat-message.shiny-chat-user-message code { color: #4c48b5; background: #ffffffcc; }
   .shiny-chat-messages .shiny-chat-message:not(.shiny-chat-user-message) .shiny-chat-message-content {
     background: #fff; border: 1px solid #f0eefc; border-radius: 14px;
-    box-shadow: 0 2px 8px rgba(90,94,190,.05); color: #\u46466b;
+    box-shadow: 0 2px 8px rgba(90,94,190,.05); color: #46466b;
   }
   .shiny-chat-input {
     background: rgba(255,255,255,.92); border: 1.5px solid #e5e5fb; border-radius: 14px;
@@ -435,7 +435,7 @@
   .modal-content { border-radius: 16px; overflow: hidden;
     box-shadow: 0 20px 60px rgba(70,74,160,.18); }
   .modal-header {
-    background: linear-gradient(120deg,#f0eefe,#e8f7fd); color: #\u5050b4; border: 0;
+    background: linear-gradient(120deg,#f0eefe,#e8f7fd); color: #5050b4; border: 0;
   }
   .modal-header .modal-title { font-weight: 700; }
   .modal-header .close, .modal-header button.close { color: #7b7bc8; text-shadow: none; opacity: .9; }
@@ -447,7 +447,7 @@
     box-shadow: 0 1px 4px rgba(90,94,190,.05);
   }
   .dai-section h6 {
-    color: #\u7476d8; font-weight: 700; margin: 0 0 10px 0;
+    color: #7476d8; font-weight: 700; margin: 0 0 10px 0;
     font-size: 13px; letter-spacing: .5px;
     display: flex; align-items: center; gap: 6px;
   }
@@ -784,6 +784,7 @@ dairh_panel_ui <- function(cfg = NULL) {
     # session+\u540D\u5355\u6CE8\u518C\u5230 harness env\uFF08\u4E0D\u8FDB state\u2014\u2014session \u4E0D\u53EF\u5E8F\u5217\u5316\u8FDB worker\uFF09\u3002
     gate_dir <- NULL
     handoff_dir <- NULL
+    rsess_dir <- NULL
     gate_env <- new.env(parent = emptyenv())
     gate_env$allow <- character(0)
     changes_file <- NULL
@@ -796,6 +797,9 @@ dairh_panel_ui <- function(cfg = NULL) {
           " panel-pid:", Sys.getpid(), "\n", file = stderr())
       }
       st_gate$gate <- .dairh_gate_panel_cfg(cfg, gate_dir)
+      # 0.13 \u95E8\u76EE\u5F55\u65E0\u6761\u4EF6\u6302\u4E0A\uFF1Aconfirm \u5173\u65F6 gate \u4E3A NULL\uFF0C\u4F46 swarm \u7684\u201C\u505C\u6B62\u201D\u6309\u94AE\u4ECD
+      # \u9700\u8981\u8FD9\u4E2A\u76EE\u5F55\uFF08\u4E2D\u7EE7\u843D .cancel\u3001\u5B50\u8FDB\u7A0B\u95E8\u8BF7\u6C42\u90FD\u8D70\u5B83\uFF09\u3002
+      st_gate$gate_dir <- gate_dir
       st_gate$changes_file <- file.path(tempdir(),
         paste0("dairh-changes-", session$token, ".jsonl"))
       changes_file <- st_gate$changes_file
@@ -804,6 +808,10 @@ dairh_panel_ui <- function(cfg = NULL) {
       handoff_dir <- file.path(tempdir(), paste0("dairh-handoff-", session$token))
       st_gate$handoff_dir <- handoff_dir
       st_gate$panel_session <- TRUE
+      # 0.13 \u4E3B\u4EE3\u7406\u7684\u5E38\u9A7B R \u4F1A\u8BDD\u76EE\u5F55\uFF1A\u7EDD\u5BF9\u8DEF\u5F84\u6302\u8FDB state\uFF08\u5DE5\u5177\u5FAA\u73AF\u82E5\u843D\u5728\u522B\u7684\u8FDB\u7A0B\uFF0C
+      # \u5404\u8FDB\u7A0B tempdir \u4E0D\u540C\uFF0C\u53EA\u6709\u7EDD\u5BF9\u8DEF\u5F84\u6307\u5411\u540C\u4E00\u4E2A\u4F1A\u8BDD\uFF09\uFF1BonStop \u6536\u5C3E\u65F6\u64A4\u6389\u3002
+      rsess_dir <- file.path(tempdir(), paste0("dairh-rsess-panel-", session$token))
+      st_gate$rsess <- rsess_dir
       # 0.11 \u9762\u677F\u6CE8\u518C\u6539\u65E0\u6761\u4EF6\uFF08confirm \u5173\u4E5F\u8981 swarm \u8FDB\u5EA6\u5361\uFF09\uFF1B
       # \u4E2D\u7EE7\u6539\u60F0\u6027\u542F\u52A8\uFF1Arelay_box \u7559\u7A7A\uFF0C\u7B49\u5F85\u6BB5/swarm \u73AF\u7684 3s
       # \u63A2\u9488 ensure() \u9996\u6B21\u9700\u8981\u65F6\u518D\u542F\u52A8\uFF08\u63A2\u9488\u5728\u6CE8\u5361\u4E4B\u524D\uFF0C0.10
@@ -829,10 +837,16 @@ dairh_panel_ui <- function(cfg = NULL) {
       if (!is.null(handoff_dir)) {
         unlink(handoff_dir, recursive = TRUE, force = TRUE)
       }
+      # 0.13\uFF1A\u4E3B\u4EE3\u7406\u7684\u5E38\u9A7B R \u4F1A\u8BDD worker \u968F\u9762\u677F\u6536\u5C3E
+      if (!is.null(rsess_dir)) {
+        tryCatch(.dairh_rsess_kill(rsess_dir), error = function(e) NULL)
+      }
       # \u6740\u5F53\u524D\u4E2D\u7EE7\uFF08\u53EF\u80FD\u5DF2\u88AB\u63A2\u9488\u91CD\u542F\u8FC7\uFF0C\u4EE5 relay_box \u4E3A\u51C6\uFF09
       cur <- .dairh_harness_env$panel_gate_ui
       rp <- if (!is.null(cur) && !is.null(cur$relay_box)) cur$relay_box$process else NULL
       .dairh_gate_relay_stop(list(process = rp))
+      # 0.13\uff1a\u767b\u8BB0\u8868\u91CC\u8FD8\u6D3B\u7740\u7684 swarm \u5B50\u8FDB\u7A0B\u4E00\u5E76\u6536\u8D70
+      .dairh_swarm_live_kill_all()
       .dairh_harness_env$panel_gate_ui <- NULL
       tryCatch(mirai::daemons(0), error = function(e) NULL) # \u56DE\u6536 daemon \u5B50\u8FDB\u7A0B
       invisible(NULL)
@@ -1473,6 +1487,14 @@ dairh_app <- function(cfg = dairh_config_get()) {
         "\u5141\u8BB8 Agent \u8FD0\u884C R \u4EE3\u7801\uFF08callr \u5B50\u8FDB\u7A0B\uFF09",
         value = isTRUE(cfg$allow_run)
       ),
+      # 0.13 \u5E38\u9A7B R \u4F1A\u8BDD\u6863\u4F4D\uFF1A\u5DE5\u5177\u95ED\u5305\u968F .dairh_apply_cfg \u91CD\u5EFA\uFF0C\u4FDD\u5B58\u5373\u751F\u6548\u3002
+      shiny::selectInput("dai_run_r_session",
+        "run_r_code \u7684 R \u4F1A\u8BDD\uFF08run_r_session\uFF1B\u4FDD\u5B58\u5373\u751F\u6548\uFF09",
+        choices = c("\u4EC5\u5B50\u4EE3\u7406\u5E38\u9A7B\uFF08\u9ED8\u8BA4\uFF09" = "sub",
+          "\u4E3B\u4EE3\u7406\u4E0E\u5B50\u4EE3\u7406\u90FD\u5E38\u9A7B" = "on",
+          "\u6BCF\u6BB5\u4EE3\u7801\u65B0\u8FDB\u7A0B\uFF080.12 \u53CA\u4EE5\u524D\u7684\u884C\u4E3A\uFF09" = "off"),
+        selected = .dairh_norm_run_r_session(cfg$run_r_session)
+      ),
       shiny::checkboxInput("dai_restrict",
         "\u6587\u4EF6\u64CD\u4F5C\u9650\u5236\u5728\u9879\u76EE/\u5DE5\u4F5C\u76EE\u5F55\u5185",
         value = isTRUE(cfg$restrict_paths)
@@ -1580,10 +1602,10 @@ dairh_app <- function(cfg = dairh_config_get()) {
         value = cfg$subagent_max_steps %||% 8, min = 1, max = 60, step = 1
       ),
       # 0.11 \u5E76\u884C\u59D4\u6D3E\uFF08swarm\uFF09\uFF1A\u5E76\u53D1\u69FD\u4F4D\uFF08\u672C\u5730\u6A21\u578B\u541E\u5410\u4F1A\u88AB\u5E76\u53D1\u644A\u8584\uFF09+
-      # \u5355\u6B21 fan-out \u5899\u949F\u4E0A\u9650\u3002
+      # \u5355\u6B21 fan-out \u5899\u949F\u4E0A\u9650\u30020.13 \u8D77\u9ED8\u8BA4 4\uFF0C\u4E0A\u9650 16\u3002
       shiny::numericInput("dai_delegate_conc",
         "\u5E76\u884C\u59D4\u6D3E\u5E76\u53D1\u69FD\u4F4D\uFF08delegate_concurrency\uFF09",
-        value = cfg$delegate_concurrency %||% 2, min = 1, max = 8, step = 1
+        value = cfg$delegate_concurrency %||% 4, min = 1, max = 16, step = 1
       ),
       shiny::numericInput("dai_delegate_wall",
         "\u5E76\u884C\u59D4\u6D3E\u5899\u949F\u4E0A\u9650\u79D2\uFF08delegate_wall_s\uFF0C\u8D85\u65F6\u5B50\u4EE3\u7406\u88AB\u7EC8\u6B62\uFF09",
@@ -1800,6 +1822,7 @@ dairh_settings_observers <- function(input, output, session, cfg, standalone = F
       mode = .dairh_norm_mode(input$dai_mode %||% "build"),
       allow_edit = isTRUE(input$dai_allow_edit),
       allow_run = isTRUE(input$dai_allow_run),
+      run_r_session = .dairh_norm_run_r_session(input$dai_run_r_session %||% "sub"),
       confirm = .dairh_norm_confirm(input$dai_confirm %||% "off"),
       confirm_timeout = {
         t <- suppressWarnings(as.numeric(input$dai_confirm_timeout %||% 120))
@@ -1891,8 +1914,8 @@ dairh_settings_observers <- function(input, output, session, cfg, standalone = F
         if (length(s) != 1L || is.na(s) || s < 1L) 8L else s
       },
       delegate_concurrency = {
-        s <- suppressWarnings(as.integer(input$dai_delegate_conc %||% 2L))
-        if (length(s) != 1L || is.na(s) || s < 1L) 2L else s
+        s <- suppressWarnings(as.integer(input$dai_delegate_conc %||% 4L))
+        if (length(s) != 1L || is.na(s) || s < 1L) 4L else s
       },
       delegate_wall_s = {
         s <- suppressWarnings(as.integer(input$dai_delegate_wall %||% 600L))

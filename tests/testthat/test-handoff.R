@@ -103,6 +103,8 @@ test_that("changes glob and count merge per-sub ledgers", {
 
 test_that("swarm config defaults exist", {
   dflt <- dairh_config_default()
-  expect_identical(dflt$delegate_concurrency, 2)
+  # 0.13: four slots by default (was two)
+  expect_identical(dflt$delegate_concurrency, 4)
   expect_identical(dflt$delegate_wall_s, 600)
+  expect_identical(dflt$run_r_session, "sub")
 })

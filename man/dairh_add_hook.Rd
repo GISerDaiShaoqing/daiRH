@@ -27,7 +27,7 @@ dairh_add_hook(stage, fn, name = NULL)
 }
 }
 \details{
-钩子招链接样按注册顺序执行；钩子自身报错只 warning 不会炸面板。
+钩子挂接后同样按注册顺序执行；钩子自身报错只 warning 不会炸面板。
 }
 \examples{
 \dontrun{

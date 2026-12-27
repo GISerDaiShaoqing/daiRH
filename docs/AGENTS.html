@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="index.html">daiRH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.12.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.13.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -56,24 +56,30 @@
 <li>不要拿 <code>.dairh_tool_invoke(name, tools$name, …)</code> 去调一个已包装的工具： 包装层内部还会再 invoke 一次，pre_tool 钩子跑两遍（审查请求翻倍、超时翻倍）。 直接 <code>tools$name(args)</code>，或传未包装的原函数。</li>
 <li>正则别在方括号里写 <code>\s</code>：TRE 不认，C locale 下带中文的字符类也不可靠—— 逐字符比较（见 <code>.dairh_strip_lead</code>）。</li>
 </ul></li>
+<li>
+<strong>所有手工测试都进专用测试工程</strong>：与包目录同级的 <code>daiRH_test</code>（RStudio 工程，本地目录、不入仓库）是 daiRH 做真面板 / 手工 E2E 的唯一工作目录—— 试跑、委派、<code>run_r_code</code> 读写的文件都发生在它里面，不进任何真实项目。 每一轮手工测试的脚本与夹具都放进该工程：脚本按版本存 <code>manual-tests/</code> （提示词原文 + 预期结果 + 记录栏），夹具按脚本里的相对路径放；助手给 维护者派测试任务时指向工程里的脚本，不在对话里另起一份。包自带的 testthat 套件留在仓库的 <code>tests/</code>（它是包的一部分）；助手自己跑的 自动化 E2E 继续用临时目录。</li>
 </ol></div>
 <div class="section level2">
 <h2 id="编码管线本项目最关键的约定">编码管线（本项目最关键的约定）<a class="anchor" aria-label="anchor" href="#%E7%BC%96%E7%A0%81%E7%AE%A1%E7%BA%BF%E6%9C%AC%E9%A1%B9%E7%9B%AE%E6%9C%80%E5%85%B3%E9%94%AE%E7%9A%84%E7%BA%A6%E5%AE%9A"></a></h2>
 <ul><li>
 <p><strong>R 源（R/<em>.R、tests/testthat/</em>.R）</strong>：非 ASCII 一律 <code>\uXXXX</code>（大写十六进制） 转义形式，含注释。写完样带字面中文后必须跑：</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">Rscript</span> scripts/ascii_escape.R <span class="op">&lt;</span>包目录<span class="op">&gt;</span></span></code></pre></div>
-<p>（幂等；文件必须可 <code><a href="https://rdrr.io/r/base/parse.html" class="external-link">parse()</a></code> 才算过。）</p>
+<p>（幂等；文件必须可 <code><a href="https://rdrr.io/r/base/parse.html" class="external-link">parse()</a></code> 才算过。）然后跑配套的<strong>转义审计</strong>——码点敲偏 （「见」U+89C1 写成 U+89CF「觏」这类）时 <code><a href="https://rdrr.io/r/base/parse.html" class="external-link">parse()</a></code>、字节扫描、R CMD check 全绿，只有把新出现的字逐个目检才抓得住：</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="ex">Rscript</span> scripts/ascii_audit.R <span class="op">&lt;</span>包目录<span class="op">&gt;</span>                    <span class="co"># 硬错误 + 列出基线外的新字</span></span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="ex">Rscript</span> scripts/ascii_audit.R <span class="op">&lt;</span>包目录<span class="op">&gt;</span> --update-baseline  <span class="co"># 目检无误后，与改动一起提交</span></span></code></pre></div>
+<p>硬错误（字符串里 <code>#</code> 后紧跟转义的 CSS 色值、R/tests 的非 ASCII 字节、parse 失败）和基线外的新字符都以退出码 1 结束。基线 <code>scripts/ascii_audit_baseline.txt</code> 记录”上次目检通过的全部非 ASCII 字符”，所以只报增量。</p>
 </li>
 <li>
 <p>**Rd（man/*.Rd）**：永远字面 UTF-8，Rd 不支持 <code>\u</code> 转义。roxygenise 后跑：</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="ex">Rscript</span> scripts/fix_rd.R</span></code></pre></div>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="ex">Rscript</span> scripts/fix_rd.R</span></code></pre></div>
 <p>它按字节流把 .Rd 里的转义重新解码。</p>
 </li>
 <li><p><strong>roxygen 注释的反引号代码段里不要放中文</strong>（0.12 实测）：R 源是 <code>\uXXXX</code> 形态，roxygen 在 <code>\verb{}</code> 里会把反斜杠翻倍成 <code>\\u8DEF</code>，fix_rd 解码后剩 <code>\路</code>——未知宏，字节扫描与 <code><a href="https://rdrr.io/r/base/parse.html" class="external-link">parse()</a></code> 都查不出。代码段只写 ASCII，中文放到 代码段外。事后扫描：<code>perl -CSD -ne 'print if /\\[^\x00-\x7F]/' man/*.Rd</code> 应无输出。</p></li>
 <li><p>新生成的 Rd 若被 fix_rd 弄出「<code>\name{}</code> 后多一空行、<code>\encoding</code> 与 <code>\alias</code> 挤在同一行」，是 roxygen 对新文件写 LF、而 fix_rd 的插入位置按 CRLF 设计： 先把该文件转成 CRLF 再跑 fix_rd。</p></li>
 <li><p>两轨不可混：R 源转义、Rd 字面。CI 已经用翻车现场验证过这个分工。</p></li>
 <li><p>ASCII 红线用<strong>字节扫描</strong>验证：Git Bash 的 <code>grep</code> 实为 ugrep，对 UTF-8 的 <code>[^[:print:][:space:]]</code> 检查假阴性（0.9 差点带上车，as-cran 的 non-ASCII 项抓到）。定案命令： <code>perl -ne '$c += () = /[\x80-\xFF]/g; END { print $c+0 }' &lt;file&gt;</code>； 修复用 <code>perl -CSD -i -pe 's/([^\x00-\x7F])/ sprintf("\\u%04X", ord($1)) /ge' &lt;file&gt;</code>。</p></li>
-<li><p><strong>perl 转义产物的 <code>\u</code> 前缀必须抽查</strong>（<code>grep -F '\u4E0A' &lt;file&gt;</code>）：经 工具/API 层执行时 <code>\\u</code> 会被传输层吃掉一层，perl 里 <code>"\u%04X"</code> 的 <code>\u</code> 是”下一字符大写”而非反斜杠——产物变成<strong>裸 hex、无 <code>\u</code> 前缀</strong>，纯 ASCII， 字节扫描/parse/R CMD check 全查不出，直到运行期中文乱码（0.9 通知串 实测）。且裸 hex 会误伤<strong>代码里的数字与 CSS 色值</strong>（3600、#6366f1 这类 恰好全 hex 且落在 CJK 码位的合法字面量）——修复这类文件用 Edit 精确 锚点，禁用正则批量转义。事故定案扫描：“无引号且非注释的行含 <code>\uXXXX</code> = 必是损坏”（合法转义只存在于字符串与注释里）。</p></li>
+<li><p><strong>perl 转义产物的 <code>\u</code> 前缀必须抽查</strong>（<code>grep -F '\u4E0A' &lt;file&gt;</code>）：经 工具/API 层执行时 <code>\\u</code> 会被传输层吃掉一层，perl 里 <code>"\u%04X"</code> 的 <code>\u</code> 是”下一字符大写”而非反斜杠——产物变成<strong>裸 hex、无 <code>\u</code> 前缀</strong>，纯 ASCII， 字节扫描/parse/R CMD check 全查不出，直到运行期中文乱码（0.9 通知串 实测）。且裸 hex 会误伤<strong>代码里的数字与 CSS 色值</strong>（3600、#6366f1 这类 恰好全 hex 且落在 CJK 码位的合法字面量）——修复这类文件用 Edit 精确 锚点，禁用正则批量转义。事故定案扫描：“无引号且非注释的行含 <code>\uXXXX</code> = 必是损坏”（合法转义只存在于字符串与注释里；ascii_audit 用 <code><a href="https://rdrr.io/r/base/parse.html" class="external-link">parse()</a></code> 的 记号流做了这条判定）。</p></li>
+<li><p><strong>手敲码点同样会敲偏，且比上一条更隐蔽</strong>：形态完全合法——纯 ASCII、<code><a href="https://rdrr.io/r/base/parse.html" class="external-link">parse()</a></code> 过、字节扫描过——直到界面上出现错字。批准卡附言框曾把「意见」显示成「意觏」 （U+89C1 → U+89CF），同批注释里还有「句枰」「拒绛」「兑底」这类差一两位的码点。 定案做法：新写中文一律”字面中文 → ascii_escape”，不凭记忆写转义；确需手写时 码点用 R 核实（<code>utf8ToInt("见")</code>）；写完跑 ascii_audit，新出现的字逐个对一遍。</p></li>
 <li><p><strong>HTML 数字实体是同类雷区</strong>：<code>&amp;#9889;</code>（⚡）/<code>&amp;#9201;</code>（⏱）里的 hex 同样 会被批量转义器吃成 <code>&amp;#\u9889;</code>（渲染成 <code>&amp;⚡;</code> 怪字，0.9 状态栏实测）。 批量修复前先 <code>grep -n "&amp;#"</code> 清点实体，修复器必须排除 <code>&amp;#</code> 前缀的段； 事后扫描同款排除。</p></li>
 </ul></div>
 <div class="section level2">
@@ -81,27 +87,31 @@
 <table class="table"><colgroup><col width="50%"><col width="50%"></colgroup><thead><tr><th>文件</th>
 <th>职责</th>
 </tr></thead><tbody><tr><td><code>R/config.R</code></td>
-<td>配置读写/预设表（<code>DAI_LLM_PRESETS</code>）/coerce 模板（0.9 加 <code>compact_hint</code>/<code>title_model</code>；0.10 加 <code>confirm</code>/<code>confirm_timeout</code>/<code>confirm_tools</code> 与 delegate_<em>/title_</em> 跨网关六字段；0.12 加 compact_* 四字段）</td>
+<td>配置读写/预设表（<code>DAI_LLM_PRESETS</code>）/coerce 模板（0.9 加 <code>compact_hint</code>/<code>title_model</code>；0.10 加 <code>confirm</code>/<code>confirm_timeout</code>/<code>confirm_tools</code> 与 delegate_<em>/title_</em> 跨网关六字段；0.12 加 compact_* 四字段；0.13 加 <code>run_r_session</code>（<code>sub</code> 默认，<code>.dairh_norm_run_r_session</code> 三档归一），<code>delegate_concurrency</code> 默认 2→4）</td>
 </tr><tr><td><code>R/client.R</code></td>
 <td>provider→ellmer 客户端、模型列表、opencode 会话头（0.9 地板 ellmer ≥ 0.5.1：思考强度单通道 params，api_args 旁路已撤）；0.10 起 <code>.dairh_aux_cfg</code> 解析跨网关轻量接入面（delegate/title），usage 挂点带 <code>base_url</code>；0.12 加 magpie 分支，<code>dairh_list_models</code> 的路径改为手工拼接（<code><a href="https://httr2.r-lib.org/reference/req_url.html" class="external-link">httr2::req_url_path()</a></code> 是<strong>替换</strong>不是追加，会吃掉 base_url 末尾的 <code>/v1</code>）</td>
 </tr><tr><td><code>R/magpie.R</code></td>
 <td>magpie 本地网关（0.12）：地址解析器 <code>.dairh_magpie_root()</code>（<code>MAGPIE_ADDR</code> &gt; settings.json 的 port &gt; gateway.json 的 addr &gt; 公开默认地址；只读本地文件、不发网络请求、永不报错）、公开占位 key <code>magpie</code>、<code>base_url = "auto"</code> 占位值（与留空同义）、<code><a href="reference/dairh_magpie_plugin.html">dairh_magpie_plugin()</a></code> 生成 Agent 插件（模板 <code>inst/magpie/dairh.agent.js</code>，字段契约见 usemagpie.ai/docs/plugins；只写文件，不执行外部命令——装插件 <code>magpie plugin add</code> 由维护者本人执行）</td>
 </tr><tr><td><code>R/gate.R</code></td>
-<td>批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（mirai worker ⇄ Shiny 主线程），CLI 走终端 y/n，<code>gate$ask_fn</code> 可注入自定义后端；超时自动拒绝（向安全侧失败）。卡片可见区只显文件名+行数，变更内容/完整代码进原生 <code>&lt;details&gt;</code> 折叠块（0.11，<code>_brief</code>/<code>_detail</code>）；决策中继子进程由等待段 3s 探针保活（死亡即重启换卡，句柄存 <code>relay_box</code> 环境）</td>
+<td>批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（子进程 ⇄ Shiny 主线程——<strong>工具循环实测跑在主线程</strong>，见踩坑表；设了 <code>mirai::daemons(2)</code> 不等于在 worker），CLI 走终端 y/n，<code>gate$ask_fn</code> 可注入自定义后端；超时自动拒绝（向安全侧失败）。卡片可见区只显文件名+行数，变更内容/完整代码进原生 <code>&lt;details&gt;</code> 折叠块（0.11，<code>_brief</code>/<code>_detail</code>）；决策中继子进程由等待段 3s 探针保活（死亡即重启换卡，句柄存 <code>relay_box</code> 环境）；0.13：中继多一个 <code>what=cancel</code> 动词（落 <code>&lt;id&gt;.cancel</code>），swarm 等待环修墙钟（deadline 是时刻，此前拿已耗秒数比它、恒假）、消费 <code>.cancel</code>、瞬时错误重试一次 + 槽位减半退避、<code>on.exit</code> 杀子、句柄登记 <code>swarm_live</code>
+</td>
 </tr><tr><td><code>R/harness.R</code></td>
 <td>注册表、钩子（拦截/参数改写）、硬预算、trace 写入（harness 核心）；0.10 起工具统一通道在钩子后、执行前挂批准门（trace 记 <code>gate</code> 字段）</td>
 </tr><tr><td><code>R/tools_agent.R</code></td>
-<td>内置工具（含 <code>.dai_path_guard</code> 路径限制闸；名单与 harness.R 的 <code>.dairh_builtin_tools()</code> 保持同步）；run_r_code 子进程带图形预配（<code>.dairh_graphics_prelude</code>：<strong>Windows 下</strong>掩码默认 <code>type="cairo"</code> 的 png/jpeg/bmp/tiff——嵌套 callr 链里 GDI 设备无显示环境起不来，实测主会话正常而子进程 unable to start png() device；0.11 追修：mac CI 强制 cairo 开设备不报错也不落盘、同进程平台默认正常，<strong>非 Windows 不动 type</strong>，units=px 与目录预检保留全平台；capabilities 在 base 不在 grDevices，写 <code>grDevices::capabilities</code> 会静默废掉整个掩码）；show_plot 尊重 image_results 无视觉开关</td>
+<td>内置工具（含 <code>.dai_path_guard</code> 路径限制闸；名单与 harness.R 的 <code>.dairh_builtin_tools()</code> 保持同步）；run_r_code 子进程带图形预配（<code>.dairh_graphics_prelude</code>：<strong>Windows 下</strong>掩码默认 <code>type="cairo"</code> 的 png/jpeg/bmp/tiff——嵌套 callr 链里 GDI 设备无显示环境起不来，实测主会话正常而子进程 unable to start png() device；0.11 追修：mac CI 强制 cairo 开设备不报错也不落盘、同进程平台默认正常，<strong>非 Windows 不动 type</strong>，units=px 与目录预检保留全平台；capabilities 在 base 不在 grDevices，写 <code>grDevices::capabilities</code> 会静默废掉整个掩码）；show_plot 尊重 image_results 无视觉开关；0.13 run_r_code 的执行体移到 rworker.R，工具闭包只做分发（多一个 <code>reset</code> 参数，描述与提示词按 <code>run_r_session</code> 档位分两套）</td>
 </tr><tr><td><code>R/agent.R</code></td>
 <td>系统提示词、<code><a href="reference/dairh_new_agent.html">dairh_new_agent()</a></code> 组装</td>
 </tr><tr><td><code>R/mode.R</code></td>
 <td>计划/构建模式：<code>.dairh_set_mode()</code> 热切换核心（复用同一 state env 重建工具集 + <code>set_system_prompt</code>/<code>set_tools</code> 原地换，trace 记 <code>mode</code> 事件）；<code>.dairh_plan_dropped_tools</code> 是计划模式物理裁剪清单；0.12 <code>.dairh_apply_cfg()</code> 同一机制用于”保存设置后把工具/提示词类字段原地应用到运行中的会话”（运行时模式优先于配置里的 mode；trace 记 <code>apply_cfg</code>）</td>
 </tr><tr><td><code>R/review.R</code></td>
 <td>工具参数 LLM 审查（0.12，<code>review</code> 默认关）：pre_tool 钩子 <code>__dairh_review</code>，<code>.dairh_review_sync()</code> 随 <code><a href="reference/dairh_agent_tools.html">dairh_agent_tools()</a></code> 同步（主对话/子代理/热切换/保存即时应用同一口径）；判定走裸 HTTP 的 Chat Completions（为了硬超时 10 秒，option <code>daiRH.review_timeout_s</code> 供测试），<strong>一律 fail-open</strong>：失败/超时/看不懂/协议不支持全放行；回话只认开头是 DENY/拒绝/拦截/禁止</td>
+</tr><tr><td><code>R/rworker.R</code></td>
+<td>常驻 R 会话（0.13）：<code>.dairh_r_eval</code> 求值体（一次性与常驻共用；<code>setTimeLimit</code> 到点的 condition 是 simpleError，<strong>没有</strong> <code>"timeout"</code> 类，按消息文本认）、<code>.dairh_rsess_boot</code> 裸闭包 worker（目录文件协议：<code>pid</code>/<code>&lt;n&gt;.job</code>/<code>&lt;n&gt;.out</code>/<code>.claim</code>/<code>.running</code>/<code>boot</code>，tmp+rename 发布，取编号最小的未处理作业、不假设编号连续）、客户端 <code>.dairh_rsess_run</code>（判活 = pid + 创建时间防复用、<code>boot</code> 目录创建即选举、看门狗按 pid 强杀）、<code>.dai_run_r_code</code> 分发入口与 <code>.dairh_r_format</code>
+</td>
 </tr><tr><td><code>R/handoff.R</code></td>
-<td>结构化交接协议（0.11）：task book（主→子）与 report（子→主）双 schema、progress 进度文件（每子一个，工具每步覆写）、handoff 目录读写、changes 分账 glob/计数（徽章/弹窗合并用）</td>
+<td>结构化交接协议（0.11）：task book（主→子）与 report（子→主）双 schema、progress 进度文件（每子一个，工具每步覆写）、handoff 目录读写、changes 分账 glob/计数（徽章/弹窗合并用）；0.13 <code>.dairh_handoff_unlink</code>（重试前删旧报告——文件名拼法只在这里有）</td>
 </tr><tr><td><code>R/subagent.R</code></td>
-<td>子代理委派：单任务薄壳（行为同 0.7）+ <code>delegate_one</code> 核心 + tasks 数组调度器（面板&gt;1 件走 swarm——每子一 callr 进程、并发 <code>delegate_concurrency</code>、墙钟 <code>delegate_wall_s</code>；控制台串行）+ <code>dairh_delegate_child_main</code> 子进程入口（结果走文件）；深度锁 1 层、独立预算、0.10 起批准门随委派继承 + delegate_* 跨网关接入面</td>
+<td>子代理委派：单任务薄壳（行为同 0.7）+ <code>delegate_one</code> 核心 + tasks 数组调度器（面板&gt;1 件走 swarm——每子一 callr 进程、并发 <code>delegate_concurrency</code>、墙钟 <code>delegate_wall_s</code>；控制台串行）+ <code>dairh_delegate_child_main</code> 子进程入口（结果走文件）；深度锁 1 层、独立预算、0.10 起批准门随委派继承 + delegate_* 跨网关接入面；0.13 <code>.dairh_swarm_launch</code> 受监督启动（面板死则子进程随 Job 收走）+ <code>swarm_live</code> 登记表、<code>.dairh_swarm_transient</code> 瞬时错误判据、子代理 <code>st$rsess</code>（按任务 id 另起常驻 R 会话，退出时撤目录）、墙钟下限 option <code>daiRH.swarm_wall_min</code> 供测试</td>
 </tr><tr><td><code>R/skills.R</code></td>
 <td>技能库（约定目录 + read_skill 工具的渐进加载）</td>
 </tr><tr><td><code>R/compact.R</code></td>
@@ -115,11 +125,11 @@
 </tr><tr><td><code>R/background.R</code></td>
 <td>后台模式：callr 面板子进程、能力桥、孤儿回收</td>
 </tr><tr><td><code>R/app_shiny.R</code></td>
-<td>面板 UI/CSS/设置 modal；shinychat 接线（chat_ui/chat_server）；0.11 起 gate JS 三 handler（append/clear/replace 原地更新）、<code>panel_gate_ui</code> 无条件注册 + 中继惰性启动、变更徽章/弹窗按 token 前缀 glob 合并主账本与子分账、设置页 delegate_concurrency/delegate_wall_s</td>
+<td>面板 UI/CSS/设置 modal；shinychat 接线（chat_ui/chat_server）；0.11 起 gate JS 三 handler（append/clear/replace 原地更新）、<code>panel_gate_ui</code> 无条件注册 + 中继惰性启动、变更徽章/弹窗按 token 前缀 glob 合并主账本与子分账、设置页 delegate_concurrency/delegate_wall_s；0.13 <code>st_gate$gate_dir</code>（confirm 关时 swarm 停止按钮仍需门目录）、主代理 <code>rsess</code> 目录（绝对路径）、onStop 收走 swarm 子进程与常驻 worker、设置页 <code>run_r_session</code> 下拉、并发上限 16</td>
 </tr><tr><td><code>R/cli.R</code></td>
 <td>控制台 CLI（readline 循环 + ellmer 流式回显）</td>
 </tr><tr><td><code>scripts/</code></td>
-<td>维护工具（ascii_escape / fix_rd），已 .Rbuildignore</td>
+<td>维护工具（ascii_escape 转义 / ascii_audit 转义审计 + 其基线 / fix_rd），已 .Rbuildignore</td>
 </tr><tr><td><code>dev/</code></td>
 <td>维护脚本与视觉源素材（make_logo.R 资产生成 / build_site.R 站点重建 / daiRH-character.png 人物立绘），已 .Rbuildignore；logo 与吉祥物全家桶都从这一张源图派生</td>
 </tr><tr><td>
@@ -129,62 +139,63 @@
 </tr></tbody></table></div>
 <div class="section level2">
 <h2 id="常用流程">常用流程<a class="anchor" aria-label="anchor" href="#%E5%B8%B8%E7%94%A8%E6%B5%81%E7%A8%8B"></a></h2>
-<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="co"># 1) 单测（必须走 test_local 加载源码包；library(daiRH)+test_dir 跑的是</span></span>
-<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="co">#    已安装旧版——0.4 曾因此假红；不要加 --vanilla，C locale 下中文断言两侧</span></span>
-<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a><span class="co">#    编码表征不一致会出假红）。本地基线（0.12）：212 个 test_that / 1105 条断言，</span></span>
-<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a><span class="co">#    FAIL 0 | WARN 0</span></span>
-<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="ex">Rscript</span> <span class="at">-e</span> <span class="st">"testthat::test_local('&lt;包目录&gt;')"</span></span>
-<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a></span>
-<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a><span class="co"># 2) 装 CI 同参数的本地 R CMD check 门（0.5.1 之前缺这道门发生过：</span></span>
-<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a><span class="co">#    Rd 漏 @param 四平台齐红）。判据 Status: OK。两个坑（实测）：</span></span>
-<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a><span class="co">#    a. 必须在 PowerShell/cmd 里跑且清空 LANG/LC_CTYPE/LC_ALL/LANGUAGE——</span></span>
-<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a><span class="co">#       Git Bash 的 C.UTF-8 会让 R 启动喷 "Setting LC_CTYPE failed"，</span></span>
-<span id="cb3-11"><a href="#cb3-11" tabindex="-1"></a><span class="co">#       check 收集子进程 stderr 直接伪造 </span><span class="al">WARNING</span><span class="co">+ERROR；</span></span>
-<span id="cb3-12"><a href="#cb3-12" tabindex="-1"></a><span class="co">#    b. 必须 --no-manual（CI 的 r-lib action 默认就带）：本地 pdflatex 对</span></span>
-<span id="cb3-13"><a href="#cb3-13" tabindex="-1"></a><span class="co">#       中文 Rd 过不了 inputenc，纯噪声。</span></span>
-<span id="cb3-14"><a href="#cb3-14" tabindex="-1"></a><span class="ex">powershell</span> <span class="at">-Command</span> <span class="st">"foreach (</span><span class="va">$v</span><span class="st"> in 'LANG','LC_CTYPE','LC_ALL','LANGUAGE'){Remove-Item Env:</span><span class="va">$v</span><span class="st">};</span></span>
-<span id="cb3-15"><a href="#cb3-15" tabindex="-1"></a><span class="st">  </span><span class="va">$env</span><span class="st">:_R_CHECK_CRAN_INCOMING_='false'; </span><span class="va">$env</span><span class="st">:_R_CHECK_URLS_CRAN_='false';</span></span>
-<span id="cb3-16"><a href="#cb3-16" tabindex="-1"></a><span class="st">  &amp; '&lt;R目录&gt;/bin/R.exe' CMD build '&lt;包目录&gt;';</span></span>
-<span id="cb3-17"><a href="#cb3-17" tabindex="-1"></a><span class="st">  &amp; '&lt;R目录&gt;/bin/R.exe' CMD check --no-manual --as-cran '&lt;包目录&gt;_x.y.z.tar.gz'"</span></span>
-<span id="cb3-18"><a href="#cb3-18" tabindex="-1"></a><span class="co">#    （powershell 要先 cd 到自己工作的临时目录里，build 产物落在那里）</span></span>
-<span id="cb3-19"><a href="#cb3-19" tabindex="-1"></a></span>
-<span id="cb3-20"><a href="#cb3-20" tabindex="-1"></a><span class="co"># 3) 装进系统库（Windows 例）。**必须先清 LC_* 变量**：INSTALL 也要解析源码，</span></span>
-<span id="cb3-21"><a href="#cb3-21" tabindex="-1"></a><span class="co">#    C locale 下 `\uXXXX` 转义照样退化成 `&lt;U+XXXX&gt;` 字面文本并随 lazy-load DB</span></span>
-<span id="cb3-22"><a href="#cb3-22" tabindex="-1"></a><span class="co">#    落进安装树（0.9 实测：设置页下拉选项全变 &lt;U+xxxx&gt;，运行时修不回来——</span></span>
-<span id="cb3-23"><a href="#cb3-23" tabindex="-1"></a><span class="co">#    只能重装）。bash 例：</span></span>
-<span id="cb3-24"><a href="#cb3-24" tabindex="-1"></a><span class="co">#    env -u LANG -u LC_CTYPE -u LC_ALL -u LANGUAGE \</span></span>
-<span id="cb3-25"><a href="#cb3-25" tabindex="-1"></a><span class="co">#      R.exe --vanilla CMD INSTALL --no-multiarch -l &lt;R 库目录&gt; &lt;包目录&gt;</span></span>
-<span id="cb3-26"><a href="#cb3-26" tabindex="-1"></a><span class="co">#    装完自检（应输出 UTF-8/e6.. 或 GBK 字节，绝不能出现 3c 55 2b = "&lt;U+"）：</span></span>
-<span id="cb3-27"><a href="#cb3-27" tabindex="-1"></a><span class="co">#    Rscript -e "v &lt;- daiRH:::dairh_quick_prompt('explain');</span></span>
-<span id="cb3-28"><a href="#cb3-28" tabindex="-1"></a><span class="co">#      cat(Encoding(v), head(charToRaw(v), 3), '\n')"</span></span>
-<span id="cb3-29"><a href="#cb3-29" tabindex="-1"></a><span class="co">#    运行时防线：R/zzz.R 的 .onLoad 会把断到 C/POSIX 的 LC_CTYPE 拨回 .UTF-8。</span></span>
-<span id="cb3-30"><a href="#cb3-30" tabindex="-1"></a><span class="co">#    装完必须重启 R 会话（或至少 daiRH::dairh_panel_restart()）再开面板：</span></span>
-<span id="cb3-31"><a href="#cb3-31" tabindex="-1"></a><span class="co">#    已在运行的面板子进程会把启动时加载的代码与内联的 logo/吉祥物用到进程</span></span>
-<span id="cb3-32"><a href="#cb3-32" tabindex="-1"></a><span class="co">#    结束（0.12.0 实测：装完直接看，标题 logo 还是旧版的，误以为资产没换）。</span></span>
-<span id="cb3-33"><a href="#cb3-33" tabindex="-1"></a></span>
-<span id="cb3-34"><a href="#cb3-34" tabindex="-1"></a><span class="co"># 4) 手改了 roxygen 注释之后</span></span>
-<span id="cb3-35"><a href="#cb3-35" tabindex="-1"></a><span class="ex">Rscript</span> <span class="at">-e</span> <span class="st">"roxygen2::roxygenise('&lt;包目录&gt;' )"</span>   <span class="co"># 再跟 scripts/fix_rd.R</span></span>
-<span id="cb3-36"><a href="#cb3-36" tabindex="-1"></a><span class="co">#    注意：新函数/新形参必须配全 @param——--as-cran 把漏文档升成 ERROR</span></span>
-<span id="cb3-37"><a href="#cb3-37" tabindex="-1"></a></span>
-<span id="cb3-38"><a href="#cb3-38" tabindex="-1"></a><span class="co"># 5) pkgdown 站点重建（改了 README/NEWS/_pkgdown.yml/函数签名后）</span></span>
-<span id="cb3-39"><a href="#cb3-39" tabindex="-1"></a><span class="co">#    只走唯一入口 dev/build_site.R（包根目录运行）——它在 build_site 后把</span></span>
-<span id="cb3-40"><a href="#cb3-40" tabindex="-1"></a><span class="co">#    docs/LICENSE{,-text}.{html,md} 许可页重写为 LICENSE 全文。</span></span>
-<span id="cb3-41"><a href="#cb3-41" tabindex="-1"></a><span class="co">#    原因（2026-11 实测）：GitHub licensee 要求 license 候选恰好剩一种许可</span></span>
-<span id="cb3-42"><a href="#cb3-42" tabindex="-1"></a><span class="co">#    证，pkgdown 生成的许可页匹配不成 MIT，会把整仓徽章判成 Other。</span></span>
-<span id="cb3-43"><a href="#cb3-43" tabindex="-1"></a><span class="co">#    已知代价：根 LICENSE 是全文 MIT 而非 DCF 桩（YEAR:/COPYRIGHT HOLDER:），</span></span>
-<span id="cb3-44"><a href="#cb3-44" tabindex="-1"></a><span class="co">#    R CMD check --as-cran 出 1 条 NOTE（License stub is invalid DCF）——</span></span>
-<span id="cb3-45"><a href="#cb3-45" tabindex="-1"></a><span class="co">#    renv 上 CRAN 即此布局，0 error/0 warning 门禁不受影响。</span></span>
-<span id="cb3-46"><a href="#cb3-46" tabindex="-1"></a><span class="co">#    另：不要再跑 usethis::use_mit_license()，它会把 LICENSE 重置回两行桩。</span></span>
-<span id="cb3-47"><a href="#cb3-47" tabindex="-1"></a><span class="co">#    `_pkgdown.yml` 末尾的 `news.cran_dates: false` 不要删：daiRH 不在 CRAN，</span></span>
-<span id="cb3-48"><a href="#cb3-48" tabindex="-1"></a><span class="co">#    开着会去 crandb.r-pkg.org 查发布时间线，网络抖动时整站重建卡死在</span></span>
-<span id="cb3-49"><a href="#cb3-49" tabindex="-1"></a><span class="co">#    news 页（0.12 实测连续三次 10 秒超时）。</span></span>
-<span id="cb3-50"><a href="#cb3-50" tabindex="-1"></a></span>
-<span id="cb3-51"><a href="#cb3-51" tabindex="-1"></a><span class="co"># 6) 改 logo / 吉祥物 / 社交预览卡（包根目录运行）</span></span>
-<span id="cb3-52"><a href="#cb3-52" tabindex="-1"></a><span class="co">#    只改源图 dev/daiRH-character.png 与 dev/make_logo.R 里的构图参数；</span></span>
-<span id="cb3-53"><a href="#cb3-53" tabindex="-1"></a><span class="co">#    先 --preview（产物落仓库外的预览目录，仓库不动）看过，再不带参数正式跑，</span></span>
-<span id="cb3-54"><a href="#cb3-54" tabindex="-1"></a><span class="co">#    最后走第 5 步重建站点。logo.svg / 各尺寸 png / favicon.ico / 面板吉祥物</span></span>
-<span id="cb3-55"><a href="#cb3-55" tabindex="-1"></a><span class="co">#    mascot.png / 社交卡全部由这一张源图派生——不要手改派生文件。</span></span>
-<span id="cb3-56"><a href="#cb3-56" tabindex="-1"></a><span class="co">#    源图不放 pkgdown/favicon/：那里的每个文件都会被原样发布到站点根目录。</span></span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="co"># 1) 单测（必须走 test_local 加载源码包；library(daiRH)+test_dir 跑的是</span></span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a><span class="co">#    已安装旧版——0.4 曾因此假红；不要加 --vanilla，C locale 下中文断言两侧</span></span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a><span class="co">#    编码表征不一致会出假红）。注意 test_local 管不到 callr 子进程——跨进程</span></span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a><span class="co">#    E2E 测的是已安装包，见踩坑表"子进程里跑的是已安装的包"）。</span></span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a><span class="co">#    本地基线（0.13）：234 个 test_that / 1240 条断言，FAIL 0 | WARN 0</span></span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a><span class="ex">Rscript</span> <span class="at">-e</span> <span class="st">"testthat::test_local('&lt;包目录&gt;')"</span></span>
+<span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a></span>
+<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a><span class="co"># 2) 装 CI 同参数的本地 R CMD check 门（0.5.1 之前缺这道门发生过：</span></span>
+<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a><span class="co">#    Rd 漏 @param 四平台齐红）。判据 Status: OK。两个坑（实测）：</span></span>
+<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a><span class="co">#    a. 必须在 PowerShell/cmd 里跑且清空 LANG/LC_CTYPE/LC_ALL/LANGUAGE——</span></span>
+<span id="cb4-11"><a href="#cb4-11" tabindex="-1"></a><span class="co">#       Git Bash 的 C.UTF-8 会让 R 启动喷 "Setting LC_CTYPE failed"，</span></span>
+<span id="cb4-12"><a href="#cb4-12" tabindex="-1"></a><span class="co">#       check 收集子进程 stderr 直接伪造 </span><span class="al">WARNING</span><span class="co">+ERROR；</span></span>
+<span id="cb4-13"><a href="#cb4-13" tabindex="-1"></a><span class="co">#    b. 必须 --no-manual（CI 的 r-lib action 默认就带）：本地 pdflatex 对</span></span>
+<span id="cb4-14"><a href="#cb4-14" tabindex="-1"></a><span class="co">#       中文 Rd 过不了 inputenc，纯噪声。</span></span>
+<span id="cb4-15"><a href="#cb4-15" tabindex="-1"></a><span class="ex">powershell</span> <span class="at">-Command</span> <span class="st">"foreach (</span><span class="va">$v</span><span class="st"> in 'LANG','LC_CTYPE','LC_ALL','LANGUAGE'){Remove-Item Env:</span><span class="va">$v</span><span class="st">};</span></span>
+<span id="cb4-16"><a href="#cb4-16" tabindex="-1"></a><span class="st">  </span><span class="va">$env</span><span class="st">:_R_CHECK_CRAN_INCOMING_='false'; </span><span class="va">$env</span><span class="st">:_R_CHECK_URLS_CRAN_='false';</span></span>
+<span id="cb4-17"><a href="#cb4-17" tabindex="-1"></a><span class="st">  &amp; '&lt;R目录&gt;/bin/R.exe' CMD build '&lt;包目录&gt;';</span></span>
+<span id="cb4-18"><a href="#cb4-18" tabindex="-1"></a><span class="st">  &amp; '&lt;R目录&gt;/bin/R.exe' CMD check --no-manual --as-cran '&lt;包目录&gt;_x.y.z.tar.gz'"</span></span>
+<span id="cb4-19"><a href="#cb4-19" tabindex="-1"></a><span class="co">#    （powershell 要先 cd 到自己工作的临时目录里，build 产物落在那里）</span></span>
+<span id="cb4-20"><a href="#cb4-20" tabindex="-1"></a></span>
+<span id="cb4-21"><a href="#cb4-21" tabindex="-1"></a><span class="co"># 3) 装进系统库（Windows 例）。**必须先清 LC_* 变量**：INSTALL 也要解析源码，</span></span>
+<span id="cb4-22"><a href="#cb4-22" tabindex="-1"></a><span class="co">#    C locale 下 `\uXXXX` 转义照样退化成 `&lt;U+XXXX&gt;` 字面文本并随 lazy-load DB</span></span>
+<span id="cb4-23"><a href="#cb4-23" tabindex="-1"></a><span class="co">#    落进安装树（0.9 实测：设置页下拉选项全变 &lt;U+xxxx&gt;，运行时修不回来——</span></span>
+<span id="cb4-24"><a href="#cb4-24" tabindex="-1"></a><span class="co">#    只能重装）。bash 例：</span></span>
+<span id="cb4-25"><a href="#cb4-25" tabindex="-1"></a><span class="co">#    env -u LANG -u LC_CTYPE -u LC_ALL -u LANGUAGE \</span></span>
+<span id="cb4-26"><a href="#cb4-26" tabindex="-1"></a><span class="co">#      R.exe --vanilla CMD INSTALL --no-multiarch -l &lt;R 库目录&gt; &lt;包目录&gt;</span></span>
+<span id="cb4-27"><a href="#cb4-27" tabindex="-1"></a><span class="co">#    装完自检（应输出 UTF-8/e6.. 或 GBK 字节，绝不能出现 3c 55 2b = "&lt;U+"）：</span></span>
+<span id="cb4-28"><a href="#cb4-28" tabindex="-1"></a><span class="co">#    Rscript -e "v &lt;- daiRH:::dairh_quick_prompt('explain');</span></span>
+<span id="cb4-29"><a href="#cb4-29" tabindex="-1"></a><span class="co">#      cat(Encoding(v), head(charToRaw(v), 3), '\n')"</span></span>
+<span id="cb4-30"><a href="#cb4-30" tabindex="-1"></a><span class="co">#    运行时防线：R/zzz.R 的 .onLoad 会把断到 C/POSIX 的 LC_CTYPE 拨回 .UTF-8。</span></span>
+<span id="cb4-31"><a href="#cb4-31" tabindex="-1"></a><span class="co">#    装完必须重启 R 会话（或至少 daiRH::dairh_panel_restart()）再开面板：</span></span>
+<span id="cb4-32"><a href="#cb4-32" tabindex="-1"></a><span class="co">#    已在运行的面板子进程会把启动时加载的代码与内联的 logo/吉祥物用到进程</span></span>
+<span id="cb4-33"><a href="#cb4-33" tabindex="-1"></a><span class="co">#    结束（0.12.0 实测：装完直接看，标题 logo 还是旧版的，误以为资产没换）。</span></span>
+<span id="cb4-34"><a href="#cb4-34" tabindex="-1"></a></span>
+<span id="cb4-35"><a href="#cb4-35" tabindex="-1"></a><span class="co"># 4) 手改了 roxygen 注释之后</span></span>
+<span id="cb4-36"><a href="#cb4-36" tabindex="-1"></a><span class="ex">Rscript</span> <span class="at">-e</span> <span class="st">"roxygen2::roxygenise('&lt;包目录&gt;' )"</span>   <span class="co"># 再跟 scripts/fix_rd.R</span></span>
+<span id="cb4-37"><a href="#cb4-37" tabindex="-1"></a><span class="co">#    注意：新函数/新形参必须配全 @param——--as-cran 把漏文档升成 ERROR</span></span>
+<span id="cb4-38"><a href="#cb4-38" tabindex="-1"></a></span>
+<span id="cb4-39"><a href="#cb4-39" tabindex="-1"></a><span class="co"># 5) pkgdown 站点重建（改了 README/NEWS/_pkgdown.yml/函数签名后）</span></span>
+<span id="cb4-40"><a href="#cb4-40" tabindex="-1"></a><span class="co">#    只走唯一入口 dev/build_site.R（包根目录运行）——它在 build_site 后把</span></span>
+<span id="cb4-41"><a href="#cb4-41" tabindex="-1"></a><span class="co">#    docs/LICENSE{,-text}.{html,md} 许可页重写为 LICENSE 全文。</span></span>
+<span id="cb4-42"><a href="#cb4-42" tabindex="-1"></a><span class="co">#    原因（2026-11 实测）：GitHub licensee 要求 license 候选恰好剩一种许可</span></span>
+<span id="cb4-43"><a href="#cb4-43" tabindex="-1"></a><span class="co">#    证，pkgdown 生成的许可页匹配不成 MIT，会把整仓徽章判成 Other。</span></span>
+<span id="cb4-44"><a href="#cb4-44" tabindex="-1"></a><span class="co">#    已知代价：根 LICENSE 是全文 MIT 而非 DCF 桩（YEAR:/COPYRIGHT HOLDER:），</span></span>
+<span id="cb4-45"><a href="#cb4-45" tabindex="-1"></a><span class="co">#    R CMD check --as-cran 出 1 条 NOTE（License stub is invalid DCF）——</span></span>
+<span id="cb4-46"><a href="#cb4-46" tabindex="-1"></a><span class="co">#    renv 上 CRAN 即此布局，0 error/0 warning 门禁不受影响。</span></span>
+<span id="cb4-47"><a href="#cb4-47" tabindex="-1"></a><span class="co">#    另：不要再跑 usethis::use_mit_license()，它会把 LICENSE 重置回两行桩。</span></span>
+<span id="cb4-48"><a href="#cb4-48" tabindex="-1"></a><span class="co">#    `_pkgdown.yml` 末尾的 `news.cran_dates: false` 不要删：daiRH 不在 CRAN，</span></span>
+<span id="cb4-49"><a href="#cb4-49" tabindex="-1"></a><span class="co">#    开着会去 crandb.r-pkg.org 查发布时间线，网络抖动时整站重建卡死在</span></span>
+<span id="cb4-50"><a href="#cb4-50" tabindex="-1"></a><span class="co">#    news 页（0.12 实测连续三次 10 秒超时）。</span></span>
+<span id="cb4-51"><a href="#cb4-51" tabindex="-1"></a></span>
+<span id="cb4-52"><a href="#cb4-52" tabindex="-1"></a><span class="co"># 6) 改 logo / 吉祥物 / 社交预览卡（包根目录运行）</span></span>
+<span id="cb4-53"><a href="#cb4-53" tabindex="-1"></a><span class="co">#    只改源图 dev/daiRH-character.png 与 dev/make_logo.R 里的构图参数；</span></span>
+<span id="cb4-54"><a href="#cb4-54" tabindex="-1"></a><span class="co">#    先 --preview（产物落仓库外的预览目录，仓库不动）看过，再不带参数正式跑，</span></span>
+<span id="cb4-55"><a href="#cb4-55" tabindex="-1"></a><span class="co">#    最后走第 5 步重建站点。logo.svg / 各尺寸 png / favicon.ico / 面板吉祥物</span></span>
+<span id="cb4-56"><a href="#cb4-56" tabindex="-1"></a><span class="co">#    mascot.png / 社交卡全部由这一张源图派生——不要手改派生文件。</span></span>
+<span id="cb4-57"><a href="#cb4-57" tabindex="-1"></a><span class="co">#    源图不放 pkgdown/favicon/：那里的每个文件都会被原样发布到站点根目录。</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="依赖升级适配清单每次-ellmershinychatshiny-大版本升级照这个走">依赖升级适配清单（每次 ellmer/shinychat/shiny 大版本升级照这个走）<a class="anchor" aria-label="anchor" href="#%E4%BE%9D%E8%B5%96%E5%8D%87%E7%BA%A7%E9%80%82%E9%85%8D%E6%B8%85%E5%8D%95%E6%AF%8F%E6%AC%A1-ellmershinychatshiny-%E5%A4%A7%E7%89%88%E6%9C%AC%E5%8D%87%E7%BA%A7%E7%85%A7%E8%BF%99%E4%B8%AA%E8%B5%B0"></a></h2>
@@ -209,6 +220,10 @@
 <p><strong>文件落盘空窗竞态（0.11 CI win/mac 红唯一红点，本地 0.4 秒复现）</strong>：决定文件 此前 fopen(“wb”)→writeBin→close 三步落盘——fopen 即创建出 0 字节文件，到 close 落盘之间存在空窗；等待环 0.15s 一扫，本地与 CI-linux 的窗口是微秒级 踩不中，CI win/mac 双核争抢 + 写入子进程刚睡醒冷页错误把窗口拉长到几十上百 毫秒，被扫中”文件存在但读空”→按已决定 break→秒退 timeout。三个诊断铁证 缺一不可：60s 预算、CI 整套件才跑 26s（秒退而非等满即铁证）、797/798 断言 计数与本地全对齐（唯一 FAIL）。这不是测试 flake：真实面板点”允许”的落盘 瞬间同样可能被扫中，批准会被误判为超时拒绝——生产级 bug。规矩：①跨进程 握手文件一律 tmp+rename 原子发布（R 侧 decide 与中继子内联同款 atomic_write，relay-url/.decision/.always/.note 四类全覆盖）；②读端永远 不信任”存在即完整”——空读不退出、续扫到非空才算数（防御任何外来裸写者）； ③复现竞态别靠碰运气，把空窗人为拉长（持文件 1.5s 不写）即可确定性钉死； ④诊断”超时”类失败先看墙钟——预算 60s 实际 0.4s 返回，说明走的根本不是 超时路径，别去调预算。</p>
 <p><strong>Windows 的药方别开成全局处方（0.11 mac CI 追修）</strong>：绘图掩码的 cairo 强制源于 Windows 嵌套 callr 的 GDI 之坑，第一版却全平台生效——mac CI 实测 强制 cairo 型 png 开设备不报错却不落盘，而同一进程里平台默认（quartz） 正常、子进程里 cairo 又正常，主进程 cairo 链路诡异但结论一致：<strong>最小干预 ——只修坏的平台，别让没坏的平台陪着吃药</strong>。规矩：①平台特定的 workaround 落地时就写平台守卫（<code>.Platform$OS.type == "windows"</code>）；②跨平台断言 （units=px、目录预检）与平台强制（type=cairo）拆成两个闭包签名， formals 可直接断言策略；③测试断言带环境自证（失败时 fail() 附 bitmapType/cairo/aqua/devs），下一份 CI 日志不必再猜。</p>
 <p><strong>裸 callr 子进程闭包必须自带助手（0.11.1 台式机 R 4.3 批准卡点不动实测）</strong>： 中继是裸 callr 子进程——序列化会切断 daiRH 命名空间环境链（子进程内 <code><a href="https://rdrr.io/r/base/exists.html" class="external-link">exists()</a></code> 对包内函数一律 FALSE，不会自动加载包），而其点击回调里用了 <code>%||%</code>——该函数 <strong>R 4.4.0 才进 base</strong>，包却声明 <code>R (&gt;= 4.1)</code>。开发机 4.6.1 靠 base 版 <code>%||%</code> 侥幸全绿；台式机 4.3.3 上回调抛 <code>could not find function "%||%"</code> 被 httpuv 吞成 HTTP 500，决定文件永不 落盘——批准卡点了毫无反应、等满 120s 超时。同根因副案：run_r_code 子进程裸调 <code>.dairh_graphics_prelude</code> 一直被 tryCatch 静默吞，<strong>0.11 绘图掩码从未在目标子进程里生效</strong>——开发机/CI 全绿只因平台默认 png 碰巧也能落盘、测试只断言了文件落盘。规矩：①裸子进程闭包用到的每个 助手要么内联定义（or2/atomic_write 模式）要么显式 <code>getFromNamespace</code> （需要真包函数时）——绝不裸调命名空间函数、不依赖宿主 R 版本的新 base 函数（<code>%||%</code> 是 R 4.4 新货）；②静默吞错的 tryCatch 叠加”平台默认 碰巧能用”是掩码失效的完美配方——子进程内机制的生效断言必须在子进程 里取证（run_r_code 里打 <code>formals(png)$units</code> 应为 “px” 而非 “in”）； ③文件级 mock 永远测不到”序列化跨进程”这一层，子进程服务（中继 HTTP、 run_r_code 掩码）必须配真子进程 E2E（起真 httpuv、真发决定四态），让 CI 的老 R runner 替用户先踩雷。</p>
+<p><strong><code>mirai::daemons(2)</code> 不等于工具循环在 worker（0.13 规划期误判）</strong>：面板启动 设了 <code>daemons(2)</code>，<code>R/gate.R</code> 文件头也按”工具循环跑在 mirai worker”的原始 设计写着——但实测（<code>R/app_shiny.R</code> 的 0.10 批注、<code>R/gate.R</code> 直连架构注、 NEWS 0.10.0 三处一致）<code>ExtendedTask$invoke</code> 在 daemons 已设时仍同步执行， 工具循环跑在 Shiny 主线程。误判的代价：据此推出”swarm 等待不冻面板、中继 可以去掉、等待环应异步化”——三条全错，<code>daemons(2)</code> 只是保险。判据： <code>sw_send</code> 依赖 <code>panel_gate_ui$session</code>（不进 state、不序列化进 worker）， 工具循环若真在 worker 里，进度卡根本到不了浏览器。规矩：①判断”代码跑在 哪个进程”以带实测记录的注释 + 可观察旁证为准，不以”设了什么”推断； ②等待环不泵任何事件——<code><a href="https://later.r-lib.org/reference/run_now.html" class="external-link">later::run_now</a></code> 在真面板里会级联进 shiny 的 serviceApp 卡死；③”异步化”要动的不是等待环而是工具闭包（promise 链 + <code>promises</code> 依赖 + 五个进行中操作的守卫），另立项、先实测再做。</p>
+<p><strong>时刻与秒数不能混比（0.13 修复，0.11 起潜伏）</strong>：<code>deadline &lt;- t0 + wall</code> （POSIXct）却拿 <code>as.numeric(difftime(now, t0, "secs")) &gt;= deadline</code> 去比—— 已耗秒数对 epoch 秒，永假，<code>delegate_wall_s</code> 从未生效。parse、check、全部 测试都过，只因没有一条测试让墙钟真的到点。规矩：①时间比较两边同类型同 单位（时刻比时刻、时长比时长）；②每条”超时/上限”类逻辑必须有一条<strong>真到点</strong> 的测试——下限做成 option 钩子（<code>daiRH.swarm_wall_min</code>），3 秒跑完。</p>
+<p><strong>常驻 worker 的两端都要有”对面死了怎么办”（0.13）</strong>：<code>R/rworker.R</code> 的 worker 是裸 callr 子进程，靠目录里的文件协议通信。客户端死：worker 空闲 10 分钟退出、目录被撤即退；worker 死：客户端按 pid + 创建时间判活（防 pid 复用）后重新选举启动；C 层阻塞由客户端看门狗按 pid 强杀。三个实测细节： ①<code>setTimeLimit</code> 到点抛的 condition 类是 <code>simpleError</code>（<strong>没有</strong> <code>"timeout"</code> 类），只能按消息文本认——写成 <code>inherits(e, "timeout")</code> 会把超时报成普通 报错；②受监督句柄必须持有（<code>.dairh_harness_env$rsess_procs</code>），被 GC 回收 会关掉 Job、连带杀掉 worker；③杀进程后要等它真的退出再撤目录——删除挂起 中的文件打不开，Windows 上留半截目录（<code>Permission denied</code> 警告）。</p>
+<p><strong>子进程里跑的是已安装的包，不是源码（0.13 实测）</strong>：swarm 子进程、批准门 中继、常驻 worker 都是 callr 子进程，经 <code>getFromNamespace(..., "daiRH")</code> 加载<strong>库里的已安装包</strong>；<code><a href="https://pkgload.r-lib.org/reference/load_all.html" class="external-link">pkgload::load_all()</a></code>（<code><a href="https://devtools.r-lib.org/reference/test.html" class="external-link">devtools::test()</a></code> 的默认 路径）管不到子进程——实测父进程看得见新函数、子进程加载的是旧安装。后果： 改了要在子进程里跑的代码后本地测试全绿，测的却全是旧安装。规矩：本地 验证走 <code>R CMD check</code>，或先装到临时库再把临时库放到 <code><a href="https://rdrr.io/r/base/libPaths.html" class="external-link">.libPaths()</a></code> 最前 （CI 的 check 从源码安装，不受影响）。</p>
 </div>
 <div class="section level2">
 <h2 id="发布清单">发布清单<a class="anchor" aria-label="anchor" href="#%E5%8F%91%E5%B8%83%E6%B8%85%E5%8D%95"></a></h2>

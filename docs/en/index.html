@@ -82,6 +82,12 @@
       off by default), a lightweight model for context compaction
       (<code>compact_model</code>), and a read-only health check for stored sessions
       (<code>dairh_history_check()</code>).
+      Since 0.13, <code>run_r_code</code> keeps a <strong>persistent R session</strong> for
+      sub-agents by default (objects and loaded packages survive between calls — a typical
+      six-snippet task measured about 3.5&times; faster), the parallel swarm gets a
+      <strong>Stop</strong> button, retries transient failures once with automatic back-off,
+      and runs four tasks at a time by default; the delegation wall clock, which had never
+      fired since its introduction, now works.
       Chinese speaker? The
       <a href="../">main documentation is in Chinese</a>.
     </p>

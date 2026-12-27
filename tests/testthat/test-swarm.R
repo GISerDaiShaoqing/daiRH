@@ -319,3 +319,319 @@ test_that("swarm gate scan carries brief/detail and promote works", {
   .dairh_gate_promote_always(ui, dir, id)
   expect_true("run_r_code" %in% ui$allow_env$allow)
 })
+
+# ---- 0.13 -----------------------------------------------------------------------
+# NOTE: swarm children are callr processes that load the INSTALLED daiRH via
+# getFromNamespace(); pkgload::load_all() does not reach them. Run these through
+# R CMD check or a fresh install, otherwise the children run the old code.
+
+# mock OpenAI endpoint in its own process (a server in the test process would
+# never get serviced while the parent is busy polling -- see the 0.11 E2E above).
+#   ok    always completes
+#   hang  blocks every request for two minutes (wall-clock / cancel tests)
+#   flaky answers the first fail_n requests with HTTP 400 "rate limit exceeded"
+#         -- a status ellmer does not retry itself -- then completes
+# every request is appended to <url_file>.log, one line each.
+.swarm_mock <- function(mode = c("ok", "hang", "flaky"), fail_n = 2L) {
+  mode <- match.arg(mode)
+  url_file <- tempfile(pattern = paste0("daiRH-mock-", mode, "-"))
+  log_file <- paste0(url_file, ".log")
+  px <- callr::r_bg(
+    func = function(uf, lf, mode, fail_n) {
+      n <- 0L
+      srv <- NULL
+      pt <- 0L
+      for (p in sample.int(20000, 50L) + 20000L) {
+        srv <- tryCatch(httpuv::startServer("127.0.0.1", p, list(
+          call = function(req) {
+            cat(sprintf("%s %s\n", format(Sys.time(), "%H:%M:%OS3"), req$PATH_INFO),
+              file = lf, append = TRUE)
+            rb <- ""
+            tryCatch(
+              rb <- paste(req$rook.input$read_lines(), collapse = "\n"),
+              error = function(e) NULL
+            )
+            if (identical(mode, "hang")) Sys.sleep(120)
+            n <<- n + 1L
+            if (identical(mode, "flaky") && n <= fail_n) {
+              return(list(status = 400L,
+                headers = list("Content-Type" = "application/json"),
+                body = jsonlite::toJSON(list(error = list(
+                  message = "rate limit exceeded (mock)",
+                  type = "invalid_request_error")), auto_unbox = TRUE)))
+            }
+            if (grepl("\"stream\":true", rb, fixed = TRUE)) {
+              sse <- paste0(
+                "data: {\"id\":\"m\",\"object\":\"chat.completion.chunk\",",
+                "\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",",
+                "\"content\":\"mock-ok\"},\"finish_reason\":null}],",
+                "\"usage\":null}\n\n",
+                "data: {\"id\":\"m\",\"object\":\"chat.completion.chunk\",",
+                "\"choices\":[{\"index\":0,\"delta\":{},",
+                "\"finish_reason\":\"stop\"}],",
+                "\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,",
+                "\"total_tokens\":2}}\n\n",
+                "data: [DONE]\n\n")
+              list(status = 200L,
+                headers = list("Content-Type" = "text/event-stream"),
+                body = sse)
+            } else {
+              list(status = 200L,
+                headers = list("Content-Type" = "application/json"),
+                body = jsonlite::toJSON(list(
+                  id = "m", object = "chat.completion",
+                  choices = list(list(index = 0,
+                    message = list(role = "assistant", content = "mock-ok"),
+                    finish_reason = "stop")),
+                  usage = list(prompt_tokens = 1, completion_tokens = 1,
+                    total_tokens = 2)
+                ), auto_unbox = TRUE, null = "null"))
+            }
+          }
+        )), error = function(e) NULL)
+        if (!is.null(srv)) { pt <- p; break }
+      }
+      if (is.null(srv)) return("no-port")
+      con <- file(uf, open = "wb")
+      writeBin(charToRaw(sprintf("http://127.0.0.1:%d/v1", pt)), con)
+      close(con)
+      end <- Sys.time() + 300
+      while (Sys.time() < end) {
+        tryCatch(later::run_now(0.1), error = function(e) NULL)
+        Sys.sleep(0.02)
+      }
+      srv$stopServer()
+      "done"
+    },
+    args = list(uf = url_file, lf = log_file, mode = mode, fail_n = fail_n)
+  )
+  base_url <- ""
+  for (i in 1:60) {
+    if (file.exists(url_file)) {
+      base_url <- trimws(readLines(url_file, warn = FALSE)[[1]])
+      break
+    }
+    if (!px$is_alive()) break
+    Sys.sleep(0.5)
+  }
+  if (!nzchar(base_url)) {
+    tryCatch(px$kill(), error = function(e) NULL)
+    skip("mock endpoint did not come up")
+  }
+  list(url = base_url, proc = px, log = log_file, files = c(url_file, log_file))
+}
+
+.swarm_kill_mock <- function(m) {
+  tryCatch(m$proc$kill(), error = function(e) NULL)
+  unlink(m$files, force = TRUE)
+}
+
+.swarm_cfg <- function(base_url, wall = 600) {
+  cfg <- dairh_config_default()
+  cfg$provider <- "openai_compatible"
+  cfg$base_url <- base_url
+  cfg$model <- "mock-model"
+  cfg$api_key <- "not-needed"
+  cfg$trace <- FALSE
+  cfg$delegate_wall_s <- wall
+  cfg
+}
+
+.swarm_state <- function(cfg, with_gate_dir = FALSE) {
+  handoff <- file.path(tempdir(), paste0("daiRH-swarm-013-",
+    as.integer(Sys.time()), "-", sample.int(1e6, 1L)))
+  state <- .dairh_new_state(cfg)
+  state$panel_session <- TRUE
+  state$handoff_dir <- handoff
+  state$changes_file <- file.path(tempdir(), paste0("dairh-changes-013-",
+    as.integer(Sys.time()), "-", sample.int(1e6, 1L), ".jsonl"))
+  if (with_gate_dir) {
+    gd <- file.path(tempdir(), paste0("daiRH-gate-013-",
+      as.integer(Sys.time()), "-", sample.int(1e6, 1L)))
+    dir.create(gd, recursive = TRUE, showWarnings = FALSE)
+    state$gate_dir <- gd
+    state$gate <- list(dir = gd, timeout = 120)
+  }
+  list(state = state, handoff = handoff)
+}
+
+# live callr R children of the test process, minus the mock (and any pids the
+# caller wants ignored). ps::ps_children() returns handles, not pids, and the
+# callr supervisor helper (spawned once per process by supervise = TRUE) is a
+# child too: only count R children that are actually running.
+.swarm_live_children <- function(ignore = integer(0)) {
+  hs <- ps::ps_children(ps::ps_handle())
+  if (!length(hs)) return(integer(0))
+  keep <- vapply(hs, function(h) {
+    pid <- tryCatch(ps::ps_pid(h), error = function(e) NA_integer_)
+    cmd <- tryCatch(paste(ps::ps_cmdline(h), collapse = " "), error = function(e) "")
+    !is.na(pid) && !(pid %in% ignore) &&
+      grepl("--slave", cmd, fixed = TRUE) &&
+      isTRUE(tryCatch(ps::ps_is_running(h), error = function(e) FALSE))
+  }, TRUE)
+  out <- vapply(hs[keep], function(h) ps::ps_pid(h), integer(1))
+  if (length(out)) as.integer(out) else integer(0)
+}
+
+test_that("swarm progress card grows a stop button only with a relay url", {
+  subs <- list(list(id = "d9-1", report = NULL, progress_file = NULL))
+  bare <- .dairh_swarm_card_html("d9", subs)
+  expect_false(grepl("what=cancel", bare, fixed = TRUE))
+  with_url <- .dairh_swarm_card_html("d9", subs, relay_url = "http://127.0.0.1:1/decide")
+  expect_true(grepl("http://127.0.0.1:1/decide?id=d9&what=cancel", with_url, fixed = TRUE))
+  expect_true(grepl("\u505C\u6B62", with_url, fixed = TRUE))
+  # the button disables itself through the handler's own element
+  expect_true(grepl("(function(b){b.disabled=true;", with_url, fixed = TRUE))
+})
+
+test_that("transient-error classifier matches limits and outages only", {
+  expect_true(.dairh_swarm_transient("FAIL: HTTP 429 Too Many Requests"))
+  expect_true(.dairh_swarm_transient("HTTP 503 Service Unavailable"))
+  expect_true(.dairh_swarm_transient("rate limit exceeded (mock)"))
+  expect_true(.dairh_swarm_transient("upstream timed out"))
+  expect_false(.dairh_swarm_transient("could not find function 'foo'"))
+  expect_false(.dairh_swarm_transient(""))
+  expect_false(.dairh_swarm_transient(NULL))
+})
+
+test_that("handoff unlink removes exactly one file", {
+  d <- tempfile(pattern = "daiRH-ho-")
+  dir.create(d, showWarnings = FALSE)
+  on.exit(unlink(d, recursive = TRUE, force = TRUE), add = TRUE)
+  .dairh_handoff_write(d, "report", "u-1", list(status = "failed"))
+  .dairh_handoff_write(d, "report", "u-2", list(status = "done"))
+  expect_true(.dairh_handoff_unlink(d, "report", "u-1"))
+  expect_false(file.exists(file.path(d, "u-1.report.json")))
+  expect_true(file.exists(file.path(d, "u-2.report.json")))
+  expect_false(.dairh_handoff_unlink(d, "report", "u-1"))
+})
+
+# the wall clock never fired between 0.11 and 0.13: a POSIXct deadline was
+# compared against elapsed seconds. This pins the fix at the orchestrator level.
+test_that("wall clock kills hung children and reports the timeout", {
+  skip_if_not_installed("callr")
+  m <- .swarm_mock("hang")
+  on.exit(.swarm_kill_mock(m), add = TRUE)
+  withr::local_options(daiRH.swarm_wall_min = 1L)
+  cfg <- .swarm_cfg(m$url, wall = 3)
+  ss <- .swarm_state(cfg)
+  on.exit(unlink(c(ss$handoff, ss$state$changes_file), recursive = TRUE,
+    force = TRUE), add = TRUE)
+  base <- .swarm_live_children(m$proc$get_pid())
+  t0 <- proc.time()[["elapsed"]]
+  out <- .dairh_delegate_swarm(list(list(objective = "a"), list(objective = "b")),
+    cfg, ss$state)
+  took <- proc.time()[["elapsed"]] - t0
+  expect_lt(took, 15)
+  expect_true(startsWith(out, "FAIL: "))
+  expect_true(grepl("\u5899\u949F 3 \u79D2", out, fixed = TRUE))
+  expect_identical(
+    length(gregexpr("\u672A\u4EA7\u51FA\u62A5\u544A", out, fixed = TRUE)[[1]]), 2L)
+  # children are gone shortly after the orchestrator returns
+  dead <- FALSE
+  for (i in 1:40) {
+    if (!length(setdiff(.swarm_live_children(m$proc$get_pid()), base))) {
+      dead <- TRUE
+      break
+    }
+    Sys.sleep(0.1)
+  }
+  expect_true(dead)
+  expect_length(ls(.dairh_swarm_live_env(), all.names = TRUE), 0L)
+})
+
+test_that("user cancel marker stops the swarm and is cleaned up", {
+  skip_if_not_installed("callr")
+  m <- .swarm_mock("hang")
+  on.exit(.swarm_kill_mock(m), add = TRUE)
+  withr::local_options(daiRH.swarm_wall_min = 1L)
+  cfg <- .swarm_cfg(m$url, wall = 60)
+  ss <- .swarm_state(cfg, with_gate_dir = TRUE)
+  gd <- ss$state$gate_dir
+  on.exit(unlink(c(ss$handoff, ss$state$changes_file, gd), recursive = TRUE,
+    force = TRUE), add = TRUE)
+  base <- .swarm_live_children(m$proc$get_pid())
+  # the delegation id is minted inside the orchestrator, and the orchestrator
+  # blocks this process: a helper child reads it off the first taskbook and
+  # drops the marker the relay would write, 1.5s into the run
+  helper <- callr::r_bg(
+    func = function(handoff, gate_dir, delay) {
+      id <- NULL
+      for (i in 1:200) {
+        tb <- list.files(handoff, pattern = "[.]taskbook[.]json$")
+        if (length(tb)) {
+          id <- sub("-[0-9]+[.]taskbook[.]json$", "", tb[[1]])
+          break
+        }
+        Sys.sleep(0.1)
+      }
+      if (is.null(id)) return("no-taskbook")
+      Sys.sleep(delay)
+      tmp <- file.path(gate_dir, paste0(id, ".cancel.tmp"))
+      con <- file(tmp, open = "wb")
+      writeBin(charToRaw("1"), con)
+      close(con)
+      file.rename(tmp, file.path(gate_dir, paste0(id, ".cancel")))
+      id
+    },
+    args = list(handoff = ss$handoff, gate_dir = gd, delay = 1.5)
+  )
+  on.exit(tryCatch(helper$kill(), error = function(e) NULL), add = TRUE)
+  t0 <- proc.time()[["elapsed"]]
+  out <- .dairh_delegate_swarm(list(list(objective = "a"), list(objective = "b")),
+    cfg, ss$state)
+  took <- proc.time()[["elapsed"]] - t0
+  helper$wait(10000)
+  id <- helper$get_result()
+  expect_false(identical(id, "no-taskbook"))
+  expect_lt(took, 15)
+  expect_true(startsWith(out, "FAIL: "))
+  expect_true(grepl("\u88AB\u7528\u6237\u7EC8\u6B62", out, fixed = TRUE))
+  # marker consumed: a stale .cancel must not stop the NEXT delegation
+  expect_false(file.exists(file.path(gd, paste0(id, ".cancel"))))
+  dead <- FALSE
+  for (i in 1:40) {
+    live <- setdiff(.swarm_live_children(m$proc$get_pid()),
+      c(base, helper$get_pid()))
+    if (!length(live)) {
+      dead <- TRUE
+      break
+    }
+    Sys.sleep(0.1)
+  }
+  expect_true(dead)
+  expect_length(ls(.dairh_swarm_live_env(), all.names = TRUE), 0L)
+})
+
+# ellmer retries transient HTTP errors itself (three tries), so what reaches the
+# orchestrator is a child whose whole attempt failed. The mock answers with a
+# non-transient status whose text still says "rate limit": the first attempt of
+# each child fails, the retried one succeeds.
+test_that("transient child failure is retried once and the swarm still succeeds", {
+  skip_if_not_installed("callr")
+  m <- .swarm_mock("flaky", fail_n = 2L)
+  on.exit(.swarm_kill_mock(m), add = TRUE)
+  cfg <- .swarm_cfg(m$url, wall = 120)
+  # trace ON (the panel's default): the retry event's fields are evaluated for
+  # real -- with trace off .dairh_trace_write() never forces its lazy argument
+  withr::local_options(daiRH.trace_dir = tempfile(pattern = "daiRH-trace-"))
+  cfg$trace <- TRUE
+  ss <- .swarm_state(cfg)
+  on.exit(unlink(c(ss$handoff, ss$state$changes_file), recursive = TRUE,
+    force = TRUE), add = TRUE)
+  out <- .dairh_delegate_swarm(list(list(objective = "a"), list(objective = "b")),
+    cfg, ss$state)
+  expect_true(startsWith(out, "OK: "))
+  expect_true(grepl("2/2", out, fixed = TRUE))
+  # no failed report block survived into the summary
+  expect_false(grepl("\u72B6\u6001=\u5931\u8D25", out, fixed = TRUE), info = out)
+  expect_true(grepl("mock-ok", out, fixed = TRUE))
+  # two failed attempts + two successful ones = at least four model requests
+  expect_gte(length(readLines(m$log, warn = FALSE)), 4L)
+  # the retry left a trace row, and the run's done row says it was not stopped
+  expect_false(is.null(ss$state$trace_file))
+  tr <- paste(readLines(ss$state$trace_file, warn = FALSE), collapse = "\n")
+  expect_gte(length(gregexpr("\"event\":\"retry\"", tr, fixed = TRUE)[[1]]), 2L)
+  expect_true(grepl("\"stopped\":\"\"", tr, fixed = TRUE))
+})
+

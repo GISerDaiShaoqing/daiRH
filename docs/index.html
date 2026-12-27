@@ -31,7 +31,7 @@
 
     <a class="navbar-brand me-2" href="index.html">daiRH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.12.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.13.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -298,7 +298,12 @@
 <td>
 <code>delegate_concurrency</code> / <code>delegate_wall_s</code>
 </td>
-<td>并行委派（0.11）：并发槽位（默认 2，本地模型吞吐会被并发摊薄）与单次 fan-out 墙钟上限（默认 600 秒，超时按 failed 收账）</td>
+<td>并行委派（0.11）：并发槽位（默认 4，本地模型吞吐会被并发摊薄）与单次 fan-out 墙钟上限（默认 600 秒，超时杀掉剩余子代理、按 failed 收账）</td>
+</tr>
+<tr>
+<td><code>run_r_session</code></td>
+<td>
+<code>run_r_code</code> 的 R 会话（0.13）：<code>sub</code>（默认，仅子代理常驻）/ <code>on</code>（主代理也常驻）/ <code>off</code>（每段代码新进程，0.12 及以前的行为）。常驻时对象与已加载的包跨调用保留，不必每段重写 <code><a href="https://rdrr.io/r/base/library.html" class="external-link">library()</a></code>；工具参数 <code>reset = TRUE</code> 取干净会话；worker 空闲 10 分钟自动退出</td>
 </tr>
 <tr>
 <td><code>image_results</code></td>
@@ -340,7 +345,7 @@
 </tr>
 </tbody>
 </table>
-<p>保存设置时，<strong>工具与提示词类</strong>字段当场换到运行中的会话上，不用重开面板（0.12）： <code>image_results</code>、<code>allow_edit</code> / <code>allow_run</code>、<code>restrict_paths</code>、<code>allow_subagent</code> / <code>subagent_max_steps</code>、<code>max_steps</code>、<code>review</code>、<code>system_prompt_extra</code>、<code>project_brief</code>。 模型、网关、思考强度、批准门、起标题/压缩用的模型等仍需重开面板；会话正在回复时 保存，全部设置都等重开面板后生效。</p>
+<p>保存设置时，<strong>工具与提示词类</strong>字段当场换到运行中的会话上，不用重开面板（0.12）： <code>image_results</code>、<code>allow_edit</code> / <code>allow_run</code>、<code>restrict_paths</code>、<code>allow_subagent</code> / <code>subagent_max_steps</code>、<code>max_steps</code>、<code>review</code>、<code>run_r_session</code>、<code>system_prompt_extra</code>、<code>project_brief</code>。 模型、网关、思考强度、批准门、起标题/压缩用的模型等仍需重开面板；会话正在回复时 保存，全部设置都等重开面板后生效。</p>
 <blockquote>
 <p><strong>本地网关路线（推荐给”多家订阅、多把 key”的用户）</strong>：<a href="https://github.com/yetone/magpie" class="external-link">magpie</a> 把各家 API key、订阅额度与本地模型池成一张 <code>provider/model</code> 清单，本机同时说 OpenAI Chat / Responses / Anthropic Messages 三种协议。daiRH 0.12 起内置它——设置里 provider 选 <code>magpie</code> 即可，网关地址自动发现。其他任意 “web → OpenAI 兼容” 网关 照旧能接：provider 选 <code>OpenAI 兼容</code>、<code>base_url</code> 指过去即可，插件零改动。</p>
 </blockquote>
@@ -396,7 +401,7 @@
 <div class="section level3">
 <h3 id="子代理委派delegate_task">子代理委派（delegate_task）<a class="anchor" aria-label="anchor" href="#%E5%AD%90%E4%BB%A3%E7%90%86%E5%A7%94%E6%B4%BEdelegate_task"></a>
 </h3>
-<p>独立子任务不用占用主对话：主 Agent 调 <code>delegate_task(task)</code>，一个全新的 Chat 带着同样的 工具集去跑（上下文隔离，子代理看不到主对话；深度锁 1 层防递归；独立硬预算 <code>subagent_max_steps</code>）。适合”跑一遍测试汇总失败项”“独立调研某个包的用法”这类跑腿活。 0.11 起 <code>delegate_task</code> 还收 <strong><code>tasks</code> 数组</strong>——一次声明多个独立子任务，面板模式下 <strong>每个子任务一个独立子进程并行跑</strong>：并发槽位 <code>delegate_concurrency</code>（默认 2）、 墙钟 <code>delegate_wall_s</code>（默认 600 秒）、聊天流下方进度卡实时显示每子的状态与步数， 干完以<strong>结构化报告</strong>（状态/步数/产物/结论）回主代理；控制台模式数组退化为串行。 <code>delegate_model</code> 可让子代理走轻量模型（留空 = 主模型；usage 日志的 model 字段 自动跟随，省了多少对账即知）。0.10 起子代理还能走<strong>另一家网关</strong>： <code>delegate_base_url</code> + <code>delegate_api_key_env</code>（+可选 <code>delegate_provider</code>）—— 主模型吃套餐、跑腿活甩便宜端点，各花各的账。</p>
+<p>独立子任务不用占用主对话：主 Agent 调 <code>delegate_task(task)</code>，一个全新的 Chat 带着同样的 工具集去跑（上下文隔离，子代理看不到主对话；深度锁 1 层防递归；独立硬预算 <code>subagent_max_steps</code>）。适合”跑一遍测试汇总失败项”“独立调研某个包的用法”这类跑腿活。 0.11 起 <code>delegate_task</code> 还收 <strong><code>tasks</code> 数组</strong>——一次声明多个独立子任务，面板模式下 <strong>每个子任务一个独立子进程并行跑</strong>：并发槽位 <code>delegate_concurrency</code>（默认 4）、 墙钟 <code>delegate_wall_s</code>（默认 600 秒）、聊天流下方进度卡实时显示每子的状态与步数， 干完以<strong>结构化报告</strong>（状态/步数/产物/结论）回主代理；控制台模式数组退化为串行。 0.13 起进度卡带<strong>“停止”按钮</strong>——点一下终止全部子进程，已完成的报告照常回收； 子代理因限流/超时/5xx 整体失败时自动重试一次（并发槽位临时减半）；子代理的 <code>run_r_code</code> 走<strong>常驻 R 会话</strong>（<code>run_r_session</code>，多段代码共用一个子进程）。 <code>delegate_model</code> 可让子代理走轻量模型（留空 = 主模型；usage 日志的 model 字段 自动跟随，省了多少对账即知）。0.10 起子代理还能走<strong>另一家网关</strong>： <code>delegate_base_url</code> + <code>delegate_api_key_env</code>（+可选 <code>delegate_provider</code>）—— 主模型吃套餐、跑腿活甩便宜端点，各花各的账。</p>
 </div>
 <div class="section level3">
 <h3 id="变更前批准门010">变更前批准门（0.10）<a class="anchor" aria-label="anchor" href="#%E5%8F%98%E6%9B%B4%E5%89%8D%E6%89%B9%E5%87%86%E9%97%A8010"></a>
@@ -480,6 +485,7 @@
 </h3>
 <ul>
 <li>思考强度的会话内热切换（等 ellmer 提供 params 热改口）；不重开面板就切换模型</li>
+<li>并行委派后续：子代理报告回灌前压成要点（<code>delegate_digest</code>）、子代理写权限档位 （<code>delegate_mode = build/verify/plan</code>）、用量日志带 <code>agent</code> / <code>delegation_id</code> 列</li>
 </ul>
 </div>
 </div>
@@ -489,7 +495,7 @@
 <ul>
 <li>文件操作默认<strong>限制在当前项目目录</strong>内（<code>restrict_paths</code>）</li>
 <li>
-<code>run_r_code</code> 在 <strong>callr 子进程</strong>执行：不污染 RStudio 会话、可设超时（5–600s）、结果只回传文本</li>
+<code>run_r_code</code> 在 <strong>callr 子进程</strong>执行：不污染 RStudio 会话、可设超时（5–600s）、结果只回传文本； 0.13 起子代理默认走常驻子进程（<code>run_r_session</code>）——隔离性不变，只是不再每段冷启动</li>
 <li>所有工具失败都以 <code>FAIL: ...</code> 文本回传给模型（不会炸面板），模型按提示自我修正</li>
 <li>变更前批准门（<code>confirm</code>，默认关）：写/执行类工具执行前弹批准卡，等你点头</li>
 <li>工具参数 LLM 审查（<code>review</code>，0.12，<strong>默认关</strong>）：名单内工具执行前先让一个模型判 一次，判危险就拦截、理由回给模型。它是辅助而不是防线——会误判，每次多等 2–3 秒， 审查失败或超时一律放行；默认只审 <code>create_file / edit_file / delete_file / run_r_code</code>

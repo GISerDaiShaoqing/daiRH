@@ -202,9 +202,12 @@ dairh_config_default <- function() {
     delegate_base_url = "",
     delegate_api_key_env = "",
     # 0.11 \u5E76\u884C\u59D4\u6D3E\uFF08swarm\uFF09\uFF1A\u5E76\u53D1\u69FD\u4F4D\u4E0A\u9650\uFF08\u672C\u5730\u6A21\u578B\u541E\u5410\u4F1A\u88AB\u5E76\u53D1\u644A\u8584\uFF0C
-    # \u9ED8\u8BA4 2\uFF09\uFF1B\u5355\u6B21 fan-out \u7684\u5899\u949F\u4E0A\u9650\u79D2\u6570\uFF08\u8D85\u65F6\u5B50\u4EE3\u7406\u88AB\u7EC8\u6B62\u3001\u6309 failed \u6536\u8D26\uFF09\u3002
-    delegate_concurrency = 2,
+    # 0.13 \u8D77\u9ED8\u8BA4 4\uFF1B\u77AC\u65F6\u9519\u8BEF\u81EA\u52A8\u9000\u907F\u91CD\u8BD5\u4E00\u6B21\uFF09\uFF1B\u5355\u6B21 fan-out \u7684\u5899\u949F\u4E0A\u9650\u79D2\u6570\uFF08\u8D85\u65F6\u5B50\u4EE3\u7406\u88AB\u7EC8\u6B62\u3001\u6309 failed \u6536\u8D26\uFF09\u3002
+    delegate_concurrency = 4,
     delegate_wall_s = 600,
+    # 0.13 \u5E38\u9A7B R \u4F1A\u8BDD\uFF1Aoff = \u6BCF\u6BB5\u4EE3\u7801\u4E00\u4E2A\u65B0\u5B50\u8FDB\u7A0B\uFF080.12 \u53CA\u4EE5\u524D\u7684\u884C\u4E3A\uFF09\uFF1Bsub = \u4EC5\u5B50\u4EE3\u7406
+    # \u5E38\u9A7B\uFF08\u9ED8\u8BA4\uFF09\uFF1Bon = \u4E3B\u4EE3\u7406\u4E5F\u5E38\u9A7B\u3002worker \u968F\u5BBF\u4E3B\u8FDB\u7A0B\u6536\u8D70\uFF0C\u7A7A\u95F2 10 \u5206\u949F\u81EA\u52A8\u9000\u51FA\u3002
+    run_r_session = "sub",
     title_provider = "",
     title_base_url = "",
     title_api_key_env = "",
@@ -247,6 +250,7 @@ dairh_config_default <- function() {
   if (identical(key, "mode")) out <- .dairh_norm_mode(out)
   if (identical(key, "reasoning_effort")) out <- .dairh_norm_effort(out)
   if (identical(key, "confirm")) out <- .dairh_norm_confirm(out)
+  if (identical(key, "run_r_session")) out <- .dairh_norm_run_r_session(out)
   if (identical(key, "confirm_tools")) {
     out <- paste(.dairh_gate_tools(out), collapse = ",")
   }

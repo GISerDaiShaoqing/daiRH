@@ -49,6 +49,9 @@
   # \u4E3B\u4EE3\u7406/CLI \u6052 NULL \u96F6\u5F00\u9500\uFF09\u3002
   st$handoff_dir <- .dairh_handoff_dir_default()
   st$progress_file <- NULL
+  # 0.13 \u5E38\u9A7B R \u4F1A\u8BDD\u76EE\u5F55\uFF08run_r_code \u7684 worker\uFF1B\u5B50\u4EE3\u7406\u6309\u4EFB\u52A1 id \u53E6\u8D77\uFF0C\u9762\u677F\u4E3B\u4EE3\u7406
+  # \u542F\u52A8\u65F6\u8986\u76D6\u4E3A\u4F1A\u8BDD token \u7248\uFF09\u3002\u7EAF\u8DEF\u5F84\u5B57\u7B26\u4E32\uFF0C\u968F state \u5E8F\u5217\u5316\u65E0\u788D\u3002
+  st$rsess <- .dairh_rsess_dir(sprintf("main-%d", Sys.getpid()))
   st
 }
 
@@ -293,7 +296,7 @@ dairh_list_tools <- function() {
 #' - `post_tool`\uFF1A\u7B7E\u540D `function(name, args, result)`\u3002\u5DE5\u5177\u8FD4\u56DE\u540E\u89E6\u53D1\uFF1B
 #'   \u8FD4\u56DE\u5B57\u7B26\u4E32\u5219\u66FF\u6362\u5DE5\u5177\u7ED3\u679C\uFF08\u53EF\u505A\u8131\u654F/\u6CE8\u91CA\uFF09\uFF0C\u8FD4\u56DE NULL \u4FDD\u7559\u539F\u7ED3\u679C\u3002
 #'
-#' \u94A9\u5B50\u62DB\u94FE\u63A5\u6837\u6309\u6CE8\u518C\u987A\u5E8F\u6267\u884C\uFF1B\u94A9\u5B50\u81EA\u8EAB\u62A5\u9519\u53EA warning \u4E0D\u4F1A\u70B8\u9762\u677F\u3002
+#' \u94A9\u5B50\u6302\u63A5\u540E\u540C\u6837\u6309\u6CE8\u518C\u987A\u5E8F\u6267\u884C\uFF1B\u94A9\u5B50\u81EA\u8EAB\u62A5\u9519\u53EA warning \u4E0D\u4F1A\u70B8\u9762\u677F\u3002
 #'
 #' @param stage "pre_tool" \u6216 "post_tool"
 #' @param fn \u94A9\u5B50\u51FD\u6570\uFF08\u7B7E\u540D\u89C1\u4E0A\uFF09
@@ -516,7 +519,7 @@ dairh_rewrite_args <- function(args) {
       # \u6279\u51C6\u5361\u5C55\u793A\u7684\u662F\u6539\u5199\u540E\u7684\u6700\u7EC8\u53C2\u6570\uFF1B\u62D2\u7EDD/\u8D85\u65F6\u8D70 FAIL \u8BED\u4E49\u3002
       gate_dec <- .dairh_gate_ask(name, args, state)
       gate_note <- attr(gate_dec, "note") # \u5361\u7247\u8F93\u5165\u6846\u7684\u9644\u8A00\uFF08\u53EF\u9009\uFF09
-      gate_dec <- as.character(gate_dec) # \u5265\u7CA0 attr \uFF08identical \u8FDE\u5C5E\u6027\u4E00\u8D77\u6BD4\uFF0C\u4E0D\u5265\u4F1A\u8BEF\u5224 deny\uFF09
+      gate_dec <- as.character(gate_dec) # \u5265\u6389 attr \uFF08identical \u8FDE\u5C5E\u6027\u4E00\u8D77\u6BD4\uFF0C\u4E0D\u5265\u4F1A\u8BEF\u5224 deny\uFF09
       if (!identical(gate_dec, "allow") && !identical(gate_dec, "none")) {
         veto <- paste0("gate:", gate_dec)
         result <- .dairh_gate_result(name, gate_dec, note = gate_note)

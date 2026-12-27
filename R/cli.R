@@ -254,6 +254,8 @@ dairh_cli <- function(cfg = dairh_config_get()) {
   })
   if (is.null(agent)) return(invisible(NULL))
   st <- attr(agent, ".dairh_state")
+  # 0.13\uFF1ACLI \u9000\u51FA\u65F6\u6536\u8D70\u672C\u8FDB\u7A0B\u542F\u52A8\u7684\u5E38\u9A7B R \u4F1A\u8BDD worker\uFF08run_r_session = on \u65F6\u624D\u6709\uFF09
+  on.exit(tryCatch(.dairh_rsess_stop_all(), error = function(e) NULL), add = TRUE)
 
   repeat {
     # interrupt \u6355\u83B7\u53EA\u5BF9\u771F\u7EC8\u7AEF\u751F\u6548\uFF08RStudio \u63A7\u5236\u53F0\u628A readline \u4E0B\u7684 Ctrl+C

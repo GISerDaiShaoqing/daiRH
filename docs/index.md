@@ -151,7 +151,8 @@ ASCII 大字启动横幅（带动画）→ `daiRH ❯`
 | `history_title` | LLM 给会话自动起标题（看前两轮对话，多一次调用；默认开） |
 | `allow_subagent` | 是否注册 `delegate_task` 子代理委派工具（默认开；深度锁 1 层） |
 | `subagent_max_steps` | 子代理单轮硬步数（默认 8） |
-| `delegate_concurrency` / `delegate_wall_s` | 并行委派（0.11）：并发槽位（默认 2，本地模型吞吐会被并发摊薄）与单次 fan-out 墙钟上限（默认 600 秒，超时按 failed 收账） |
+| `delegate_concurrency` / `delegate_wall_s` | 并行委派（0.11）：并发槽位（默认 4，本地模型吞吐会被并发摊薄）与单次 fan-out 墙钟上限（默认 600 秒，超时杀掉剩余子代理、按 failed 收账） |
+| `run_r_session` | `run_r_code` 的 R 会话（0.13）：`sub`（默认，仅子代理常驻）/ `on`（主代理也常驻）/ `off`（每段代码新进程，0.12 及以前的行为）。常驻时对象与已加载的包跨调用保留，不必每段重写 [`library()`](https://rdrr.io/r/base/library.html)；工具参数 `reset = TRUE` 取干净会话；worker 空闲 10 分钟自动退出 |
 | `image_results` | 图片进对话（0.11，默认开）：关 = 纯文本模型模式——show_plot 只回文本（给出文件路径），图片不进对话/存档；历史会话不做启动剥离（界面显示保留，模型侧可用手动工具清理）；保存后即时生效 |
 | `delegate_model` | 子代理用模型（0.7）：留空 = 主模型；填轻量模型省额度（usage 日志 model 字段自动跟随） |
 | `confirm` / `confirm_timeout` / `confirm_tools` | 变更前批准门（0.10，默认 off）：on = create/edit/delete/run 四类工具执行前弹批准卡等你点头；超时自动拒绝（默认 120 秒）；受门清单可含自定义工具 |
@@ -163,7 +164,7 @@ ASCII 大字启动横幅（带动画）→ `daiRH ❯`
 保存设置时，**工具与提示词类**字段当场换到运行中的会话上，不用重开面板（0.12）：
 `image_results`、`allow_edit` /
 `allow_run`、`restrict_paths`、`allow_subagent` /
-`subagent_max_steps`、`max_steps`、`review`、`system_prompt_extra`、`project_brief`。
+`subagent_max_steps`、`max_steps`、`review`、`run_r_session`、`system_prompt_extra`、`project_brief`。
 模型、网关、思考强度、批准门、起标题/压缩用的模型等仍需重开面板；会话正在回复时
 保存，全部设置都等重开面板后生效。
 
@@ -263,9 +264,14 @@ Chat 带着同样的 工具集去跑（上下文隔离，子代理看不到主�
 0.11 起 `delegate_task` 还收 **`tasks`
 数组**——一次声明多个独立子任务，面板模式下
 **每个子任务一个独立子进程并行跑**：并发槽位
-`delegate_concurrency`（默认 2）、 墙钟 `delegate_wall_s`（默认 600
+`delegate_concurrency`（默认 4）、 墙钟 `delegate_wall_s`（默认 600
 秒）、聊天流下方进度卡实时显示每子的状态与步数，
 干完以**结构化报告**（状态/步数/产物/结论）回主代理；控制台模式数组退化为串行。
+0.13
+起进度卡带**“停止”按钮**——点一下终止全部子进程，已完成的报告照常回收；
+子代理因限流/超时/5xx
+整体失败时自动重试一次（并发槽位临时减半）；子代理的 `run_r_code`
+走**常驻 R 会话**（`run_r_session`，多段代码共用一个子进程）。
 `delegate_model` 可让子代理走轻量模型（留空 = 主模型；usage 日志的 model
 字段 自动跟随，省了多少对账即知）。0.10 起子代理还能走**另一家网关**：
 `delegate_base_url` + `delegate_api_key_env`（+可选
@@ -420,12 +426,16 @@ cache_read 之和，缓存命中的部分照样占窗口；0.8 修：缓存计�
 
 - 思考强度的会话内热切换（等 ellmer 提供 params
   热改口）；不重开面板就切换模型
+- 并行委派后续：子代理报告回灌前压成要点（`delegate_digest`）、子代理写权限档位
+  （`delegate_mode = build/verify/plan`）、用量日志带 `agent` /
+  `delegation_id` 列
 
 ## 安全模型
 
 - 文件操作默认**限制在当前项目目录**内（`restrict_paths`）
 - `run_r_code` 在 **callr 子进程**执行：不污染 RStudio
-  会话、可设超时（5–600s）、结果只回传文本
+  会话、可设超时（5–600s）、结果只回传文本； 0.13
+  起子代理默认走常驻子进程（`run_r_session`）——隔离性不变，只是不再每段冷启动
 - 所有工具失败都以 `FAIL: ...`
   文本回传给模型（不会炸面板），模型按提示自我修正
 - 变更前批准门（`confirm`，默认关）：写/执行类工具执行前弹批准卡，等你点头

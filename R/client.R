@@ -3,7 +3,7 @@
 .dai_strip_url <- function(u) sub("/*$", "", u)
 
 # \u5343\u4E07\u4E0D\u8981\u7528 ellmer \u7684 api_key=\uFF1A0.4.1 \u7684\u5E9F\u5F03\u517C\u5BB9\u5C42\u6709 bug\uFF0C
-# \u4F1A\u628A key \u5305\u6210 "Bearer Bearer <key>"\uFF08\u672C\u5730\u5047\u670D\u52A1\u5668\u62B3\u5934\u5B9E\u6D4B\uFF09\uFF0C
+# \u4F1A\u628A key \u5305\u6210 "Bearer Bearer <key>"\uFF08\u672C\u5730\u5047\u670D\u52A1\u5668\u6293\u5934\u5B9E\u6D4B\uFF09\uFF0C
 # \u5BF9\u4E25\u683C\u6821\u9A8C Authorization \u7684\u7F51\u5173\uFF08OpenCode Go\uFF09\u5FC5\u73B0 401 Invalid credential\u3002
 # \u6B63\u786E\u5F62\u6001\uFF1Acredentials = function() <\u88F8 key>\uFF0Cellmer \u81EA\u5DF1\u8865 Bearer\u3002
 .dai_make_openai_compatible <- function(base_url, name, system_prompt, key,

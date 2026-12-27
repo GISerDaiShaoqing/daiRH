@@ -258,7 +258,7 @@
       if (dir.exists(p)) return(paste0("FAIL: \u76EE\u6807\u662F\u4E00\u4E2A\u76EE\u5F55: ", p))
       existed <- file.exists(p)
       content <- if (is.null(content) || !length(content)) "" else content
-      # \u7236\u76EE\u5F55\u4E0D\u5B58\u5728\u65F6\u81EA\u52A8\u521B\u5EFA\uFF08\u5B9E\u6D4B\uFF1A\u5426\u5219\u6A21\u578B\u5E38\u6D6A 3 \u6B65\u53BB\u6392\u67E5 "cannot open the connection"\uFF09
+      # \u7236\u76EE\u5F55\u4E0D\u5B58\u5728\u65F6\u81EA\u52A8\u521B\u5EFA\uFF08\u5B9E\u6D4B\uFF1A\u5426\u5219\u6A21\u578B\u5E38\u82B1 3 \u6B65\u53BB\u6392\u67E5 "cannot open the connection"\uFF09
       pdir <- dirname(p)
       if (!dir.exists(pdir)) {
         ok <- dir.create(pdir, recursive = TRUE, showWarnings = FALSE)
@@ -413,109 +413,6 @@
     assign(nm, mk(nm), envir = env)
   }
   invisible(TRUE)
-}
-
-.dai_run_r_code <- function(code, timeout_sec = 60) {
-  code <- paste(as.character(code), collapse = "\n")
-  if (!nzchar(code)) return("FAIL: code \u4E0D\u80FD\u4E3A\u7A7A\u3002")
-  to <- suppressWarnings(as.numeric(timeout_sec %||% 60))
-  if (is.na(to)) to <- 60
-  to <- min(max(to, 5), 600)
-
-  res <- tryCatch(
-    callr::r(
-      function(code_text) {
-        exprs <- tryCatch(parse(text = code_text), error = function(e) e)
-        if (inherits(exprs, "error")) {
-          return(list(status = "parse_error",
-            message = conditionMessage(exprs)))
-        }
-        msg_parts <- character(0)
-        val <- NULL
-        eval_env <- new.env(parent = .GlobalEnv)
-        # serialization severs the namespace link inside this bare callr child
-        # (verified: exists(".dairh_graphics_prelude") is FALSE there), so the
-        # earlier bare call was silently swallowed by tryCatch and the 0.11
-        # graphics mask never actually ran in THIS process -- dev/CI machines
-        # kept passing only because the platform-default png also happens to
-        # write the file. Resolve through the installed namespace explicitly.
-        prelude <- tryCatch(
-          utils::getFromNamespace(".dairh_graphics_prelude", "daiRH"),
-          error = function(e) NULL
-        )
-        if (is.function(prelude)) {
-          tryCatch(prelude(eval_env), error = function(e) NULL)
-        }
-        out <- utils::capture.output(
-          val <- tryCatch(
-            withCallingHandlers(
-              suppressWarnings(eval(exprs, envir = eval_env)),
-              message = function(m) {
-                msg_parts <<- c(msg_parts, conditionMessage(m))
-                invokeRestart("muffleMessage")
-              }
-            ),
-            error = function(e) e
-          )
-        )
-        if (inherits(val, "error")) {
-          return(list(status = "error",
-            message = conditionMessage(val),
-            output = out, messages = utils::head(msg_parts, 20)))
-        }
-        value_info <- "\uFF08\u65E0\u663E\u5F0F\u8FD4\u56DE\u503C\uFF09"
-        if (!is.null(val)) {
-          value_info <- utils::capture.output(
-            str(val, max.level = 2, vec.len = 6, digits.d = 4)
-          )
-        }
-        list(status = "ok", output = out, value = value_info,
-          messages = utils::head(msg_parts, 20))
-      },
-      args = list(code_text = code),
-      libpath = .libPaths(),
-      show = FALSE,
-      timeout = to
-    ),
-    error = function(e) {
-      msg <- conditionMessage(e)
-      if (grepl("timed out|timeout", msg, ignore.case = TRUE)) {
-        list(status = "timeout", message = sprintf("\u4EE3\u7801\u6267\u884C\u8D85\u8FC7 %s \u79D2\u88AB\u7EC8\u6B62", to))
-      } else {
-        list(status = "crash", message = .dai_clip(msg, 4000))
-      }
-    }
-  )
-
-  if (identical(res$status, "parse_error")) {
-    return(paste0(
-      "FAIL: \u4EE3\u7801\u89E3\u6790\u5931\u8D25\uFF08\u8BED\u6CD5\u9519\u8BEF\uFF09\uFF1A", .dai_clip(res$message, 2000),
-      "\n\uFF08\u8BF7\u4FEE\u6B63\u8BED\u6CD5\u540E\u91CD\u8BD5\uFF09"
-    ))
-  }
-  if (identical(res$status, "error")) {
-    return(paste0(
-      "FAIL: \u4EE3\u7801\u8FD0\u884C\u62A5\u9519\uFF1A", .dai_clip(res$message, 4000),
-      "\nstdout/stderr\uFF1A\n", .dai_clip(res$output, 4000),
-      "\n\uFF08\u8BF7\u6839\u636E\u9519\u8BEF\u4FEE\u6B63\u4EE3\u7801\u540E\u91CD\u8BD5\uFF09"
-    ))
-  }
-  if (identical(res$status, "timeout")) {
-    return(paste0("FAIL: ", res$message, "\u3002\u8BF7\u628A\u5927\u4EFB\u52A1\u62C6\u5C0F\u3001\u63D0\u9AD8 timeout_sec\uFF0C\u6216\u51CF\u5C11\u8BA1\u7B97\u91CF\u540E\u91CD\u8BD5\u3002"))
-  }
-  if (identical(res$status, "crash")) {
-    return(paste0("FAIL: \u5B50\u8FDB\u7A0B\u5F02\u5E38\uFF1A", res$message))
-  }
-
-  parts <- c("OK: \u4EE3\u7801\u6267\u884C\u5B8C\u6210\u3002")
-  if (length(res$output) && any(nzchar(res$output))) {
-    parts <- c(parts, "---- stdout/stderr ----", .dai_clip(res$output, 5000))
-  }
-  if (length(res$messages)) {
-    parts <- c(parts, "---- messages ----", .dai_clip(res$messages, 1000))
-  }
-  parts <- c(parts, "---- \u8FD4\u56DE\u503C ----", .dai_clip(res$value, 3000))
-  paste(parts, collapse = "\n")
 }
 
 # ---- R \u6587\u6863 -----------------------------------------------------------------
@@ -709,14 +606,32 @@ dairh_agent_tools <- function(cfg = dairh_config_get(), state = .dairh_new_state
   }
 
   if (allow_run) {
+    # 0.13\uFF1Arun_r_session \u51B3\u5B9A\u8FD9\u6BB5\u4EE3\u7801\u8DD1\u5728\u5E38\u9A7B\u4F1A\u8BDD\u8FD8\u662F\u4E00\u6B21\u6027\u5B50\u8FDB\u7A0B\uFF1B\u5DE5\u5177\u63CF\u8FF0\u4E0E
+    # reset \u53C2\u6570\u8DDF\u7740\u6863\u4F4D\u8D70\uFF08\u95ED\u5305\u968F .dairh_apply_cfg \u91CD\u5EFA\uFF0C\u8BBE\u7F6E\u4FDD\u5B58\u5373\u751F\u6548\uFF09\u3002
+    run_persistent <- .dairh_run_r_persistent(state, cfg)
+    run_desc <- if (run_persistent) {
+      paste0("\u5728\u9694\u79BB\u7684\u5E38\u9A7B R \u5B50\u8FDB\u7A0B\u4E2D\u6267\u884C\u4E00\u6BB5 R \u4EE3\u7801\uFF08\u4E0D\u5F71\u54CD\u5F53\u524D RStudio \u4F1A\u8BDD\uFF09\uFF0C",
+        "\u8FD4\u56DE\u8F93\u51FA\u4E0E\u7ED3\u679C\u6458\u8981\u3002\u62A5\u9519\u4F1A\u539F\u6837\u8FD4\u56DE\uFF0C\u8BF7\u6839\u636E\u62A5\u9519\u81EA\u884C\u4FEE\u6B63\u3002",
+        "\u7ED8\u56FE\u7528 png()/dev.off()\uFF08\u5B50\u8FDB\u7A0B\u5DF2\u9884\u914D cairo \u8BBE\u5907\uFF0C\u65E0\u9700\u663E\u793A\u73AF\u5883\uFF09\uFF0C\u751F\u6210\u540E\u53EF\u7528 show_plot \u5C55\u793A\u3002",
+        "\u4F1A\u8BDD\u5E38\u9A7B\uFF1A\u5BF9\u8C61\u4E0E\u5DF2\u52A0\u8F7D\u7684\u5305\u4F1A\u4FDD\u7559\u5230\u540E\u7EED\u8C03\u7528\uFF0C\u4E0D\u5FC5\u6BCF\u6BB5\u91CD\u590D library()\uFF1B",
+        "\u9700\u8981\u5E72\u51C0\u73AF\u5883\u65F6\u4F20 reset=TRUE\u3002Sys.setenv()/options() \u7684\u6539\u52A8\u540C\u6837\u4F1A\u4FDD\u7559\u3002")
+    } else {
+      paste0("\u5728\u9694\u79BB\u5B50\u8FDB\u7A0B\u4E2D\u6267\u884C\u4E00\u6BB5 R \u4EE3\u7801\uFF08\u4E0D\u5F71\u54CD\u5F53\u524D RStudio \u4F1A\u8BDD\uFF09\uFF0C",
+        "\u8FD4\u56DE\u8F93\u51FA\u4E0E\u7ED3\u679C\u6458\u8981\u3002\u62A5\u9519\u4F1A\u539F\u6837\u8FD4\u56DE\uFF0C\u8BF7\u6839\u636E\u62A5\u9519\u81EA\u884C\u4FEE\u6B63\u3002",
+        "\u7ED8\u56FE\u7528 png()/dev.off()\uFF08\u5B50\u8FDB\u7A0B\u5DF2\u9884\u914D cairo \u8BBE\u5907\uFF0C\u65E0\u9700\u663E\u793A\u73AF\u5883\uFF09\uFF0C\u751F\u6210\u540E\u53EF\u7528 show_plot \u5C55\u793A\u3002",
+        "\u6BCF\u6BB5\u4EE3\u7801\u8DD1\u5728\u5168\u65B0\u8FDB\u7A0B\u91CC\uFF1A\u4E0D\u80FD\u590D\u7528\u4E4B\u524D\u521B\u5EFA\u7684\u4E2D\u95F4\u53D8\u91CF\uFF0C\u6BCF\u6BB5\u8981\u81EA\u5E26 library() \u52A0\u8F7D\u3002")
+    }
     tools$run_r_code <- ellmer::tool(
-      function(code, timeout_sec = 60) {
-        .dai_run_r_code(code, timeout_sec)
+      function(code, timeout_sec = 60, reset = FALSE) {
+        .dai_run_r_code(code, timeout_sec, reset = reset, state = state, cfg = cfg)
       },
-      "\u5728\u9694\u79BB\u5B50\u8FDB\u7A0B\u4E2D\u6267\u884C\u4E00\u6BB5 R \u4EE3\u7801\uFF08\u4E0D\u5F71\u54CD\u5F53\u524D RStudio \u4F1A\u8BDD\uFF09\uFF0C\u8FD4\u56DE\u8F93\u51FA\u4E0E\u7ED3\u679C\u6458\u8981\u3002\u62A5\u9519\u4F1A\u539F\u6837\u8FD4\u56DE\uFF0C\u8BF7\u6839\u636E\u62A5\u9519\u81EA\u6211\u4FEE\u6B63\u3002\u7ED8\u56FE\u7528 png()/dev.off()\uFF08\u5B50\u8FDB\u7A0B\u5DF2\u9884\u914D cairo \u8BBE\u5907\uFF0C\u65E0\u9700\u663E\u793A\u73AF\u5883\uFF09\uFF0C\u751F\u6210\u540E\u53EF\u7528 show_plot \u5C55\u793A\u3002",
+      run_desc,
       arguments = list(
         code = ellmer::type_string("\u8981\u6267\u884C\u7684 R \u4EE3\u7801", required = TRUE),
-        timeout_sec = ellmer::type_number("\u8D85\u65F6\u79D2\u6570\uFF0C\u9ED8\u8BA4 60\uFF0C\u8303\u56F4 5\u2013600", required = FALSE)
+        timeout_sec = ellmer::type_number("\u8D85\u65F6\u79D2\u6570\uFF0C\u9ED8\u8BA4 60\uFF0C\u8303\u56F4 5\u2013600", required = FALSE),
+        reset = ellmer::type_boolean(
+          "\u4E3A\u771F\u65F6\u5148\u6E05\u7A7A\u5E38\u9A7B R \u4F1A\u8BDD\uFF08\u4E22\u5F03\u5168\u90E8\u5BF9\u8C61\u4E0E\u5DF2\u52A0\u8F7D\u7684\u5305\uFF09\u518D\u6267\u884C\uFF1B\u4EC5\u5E38\u9A7B\u4F1A\u8BDD\u6A21\u5F0F\u4E0B\u6709\u6548",
+          required = FALSE)
       )
     )
   }
@@ -797,7 +712,7 @@ dairh_agent_tools <- function(cfg = dairh_config_get(), state = .dairh_new_state
               title = "\u56FE\u8868", open = TRUE, open_style = "minimal"))))
         }
         # magick \u4E0D\u662F\u786C\u4F9D\u8D56\uFF08\u4E0D\u58F0\u660E\u5728 DESCRIPTION\uFF09\uFF1Aresize="low" \u9700\u8981\u5B83\uFF0C
-        # \u6CA1\u88C5\u65F6\uFF08\u5982 CI\uFF09\u4F1A\u5728 content_image_file \u5185\u90E8\u62FC\u62BC\u51FA\u9519\uFF1B\u964D\u7EA7 resize="none"
+        # \u6CA1\u88C5\u65F6\uFF08\u5982 CI\uFF09\u4F1A\u5728 content_image_file \u5185\u90E8\u62FC\u63A5\u51FA\u9519\uFF1B\u964D\u7EA7 resize="none"
         # \uFF08\u53D1\u539F\u56FE\u4E0D\u538B\u7F29\uFF09\u529F\u80FD\u4E0D\u65AD\u3002
         r$img <- tryCatch(
           ellmer::content_image_file(r$msg, resize = "low"),

@@ -23,8 +23,19 @@ per-call diffs, and sub-agents / title generation can run on a
 **different gateway** than the main model. Since 0.12 the local gateway
 **magpie** is built in (the gateway address is discovered automatically,
 every model is one `provider/model` id), and `dairh_magpie_plugin()`
-registers daiRH on magpie's Agents page. Chinese speaker? The [main
-documentation is in Chinese](https://gisersqdai.top/daiRH/).
+registers daiRH on magpie's Agents page; saved tool- and prompt-related
+settings apply to the running session on the spot. The same release adds
+an optional model-based review of tool arguments (fail-open, off by
+default), a lightweight model for context compaction (`compact_model`),
+and a read-only health check for stored sessions
+(`dairh_history_check()`). Since 0.13, `run_r_code` keeps a **persistent
+R session** for sub-agents by default (objects and loaded packages
+survive between calls — a typical six-snippet task measured about 3.5×
+faster), the parallel swarm gets a **Stop** button, retries transient
+failures once with automatic back-off, and runs four tasks at a time by
+default; the delegation wall clock, which had never fired since its
+introduction, now works. Chinese speaker? The [main documentation is in
+Chinese](https://gisersqdai.top/daiRH/).
 
 ## Install
 

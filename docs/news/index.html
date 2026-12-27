@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">daiRH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.12.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.13.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -30,6 +30,17 @@
       <small>Source: <a href="https://github.com/GISerDaiShaoqing/daiRH/blob/HEAD/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.13.0" id="dairh-0130">daiRH 0.13.0<a class="anchor" aria-label="anchor" href="#dairh-0130"></a></h2>
+<ul><li>
+<strong><code>run_r_code</code> 常驻 R 会话</strong>（<code>run_r_session</code>，默认 <code>sub</code>）：以前每段代码都 冷启动一个新的 R 子进程，模型不得不每段重写 <code><a href="https://rdrr.io/r/base/library.html" class="external-link">library()</a></code>、重建中间变量。 现在子代理（默认）与主代理（<code>on</code>）的多段代码共用一个常驻子进程——对象、 已加载的包、<code><a href="https://rdrr.io/r/base/options.html" class="external-link">options()</a></code> / <code><a href="https://rdrr.io/r/base/Sys.setenv.html" class="external-link">Sys.setenv()</a></code> 的改动都保留到下一次调用；工具新增 <code>reset = TRUE</code> 取一个干净会话。隔离性与之前一致（独立进程、不影响 RStudio 会话），worker 空闲 10 分钟自动退出、随宿主进程收走。实测同一组 6 段带 <code><a href="https://rdrr.io/r/base/library.html" class="external-link">library()</a></code> 的典型 R 代码：每段新进程 9.2–9.4 秒，常驻会话 2.6–2.7 秒 （约 3.5 倍）；首段之后每次调用约 0.1 秒。<code>off</code> 即 0.12 及以前的行为， 设置页保存即生效，系统提示词与工具描述跟着档位换。</li>
+<li>
+<strong>并行委派可踩刹车</strong>：进度卡新增”停止”按钮（走批准门中继，不依赖面板 输入队列），点一下终止全部子进程，已完成的报告照常回主代理、未完成的 标为”用户终止”。子代理因瞬时错误（限流/超时/5xx）整体失败时自动重试 一次，期间并发槽位减半并退避 2 秒；并发默认 2 → 4，设置页上限 8 → 16。 trace 新增 <code>retry</code> / <code>cancel</code> / <code>wall</code> 事件，<code>done</code> 事件带 <code>stopped</code> 字段。</li>
+<li>
+<strong>修复 <code>delegate_wall_s</code> 从未生效</strong>：墙钟 deadline 是时刻，却拿”已耗秒数” 去比它——恒假，自 0.11 起卡死的子代理没有上限。现在到点杀掉剩余子进程， 汇总里明确写出”超过墙钟 N 秒被终止”。</li>
+<li>
+<strong>子进程回收</strong>：等待环因错误/中断退出时杀掉全部子进程；并行子进程与常驻 R 会话改为受监督启动，面板进程死亡时随 Job 一同收走，不再留孤儿。</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.12.0" id="dairh-0120">daiRH 0.12.0<a class="anchor" aria-label="anchor" href="#dairh-0120"></a></h2>
 <ul><li><p><strong>工具与提示词类设置保存后即时生效</strong>：面板里保存设置时，<code>image_results</code>、 <code>allow_edit</code> / <code>allow_run</code>、<code>restrict_paths</code>、<code>allow_subagent</code> / <code>subagent_max_steps</code>、<code>max_steps</code>、<code>review</code>、<code>system_prompt_extra</code>、<code>project_brief</code> 当场换到运行中的会话上——与计划/构建热切换同一机制：同一 state env 原地重建 工具集与系统提示词，对话与计数都不丢；面板上切到的模式优先于新配置里的默认值。 会话正在回复时不碰，退回”重开面板生效”；模型、网关、思考强度、批准门仍需重开 面板，提示语据此分成两句。</p></li>

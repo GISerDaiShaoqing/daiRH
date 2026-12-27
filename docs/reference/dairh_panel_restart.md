@@ -14,7 +14,7 @@ dairh_panel_restart()
 
 ## Value
 
-隐式返回新启动的面板子进程句枰
+隐式返回新启动的面板子进程句柄
 
 ## Examples
 

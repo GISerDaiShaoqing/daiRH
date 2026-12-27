@@ -593,4 +593,10 @@ test_that("relay child answers real HTTP decisions (bare-closure hygiene)", {
   expect_false(file.exists(file.path(dir, "rel-http-4.decision")))
   r <- hit("id=%24bad%24&what=allow")
   expect_identical(httr2::resp_body_string(r), "daiRH-gate-reject")
+  # 0.13 cancel verb -> <id>.cancel marker only (the swarm stop button's path);
+  # the id is a delegation id, not a gate request id
+  r <- hit("id=d1735000000000-1a2f&what=cancel")
+  expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
+  expect_true(file.exists(file.path(dir, "d1735000000000-1a2f.cancel")))
+  expect_false(file.exists(file.path(dir, "d1735000000000-1a2f.decision")))
 })

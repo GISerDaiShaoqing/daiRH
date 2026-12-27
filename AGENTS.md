@@ -40,6 +40,14 @@
      直接 `tools$name(args)`，或传未包装的原函数。
    - 正则别在方括号里写 `\s`：TRE 不认，C locale 下带中文的字符类也不可靠——
      逐字符比较（见 `.dairh_strip_lead`）。
+6. **所有手工测试都进专用测试工程**：与包目录同级的 `daiRH_test`（RStudio
+   工程，本地目录、不入仓库）是 daiRH 做真面板 / 手工 E2E 的唯一工作目录——
+   试跑、委派、`run_r_code` 读写的文件都发生在它里面，不进任何真实项目。
+   每一轮手工测试的脚本与夹具都放进该工程：脚本按版本存 `manual-tests/`
+   （提示词原文 + 预期结果 + 记录栏），夹具按脚本里的相对路径放；助手给
+   维护者派测试任务时指向工程里的脚本，不在对话里另起一份。包自带的
+   testthat 套件留在仓库的 `tests/`（它是包的一部分）；助手自己跑的
+   自动化 E2E 继续用临时目录。
 
 ## 编码管线（本项目最关键的约定）
 
@@ -50,7 +58,18 @@
   Rscript scripts/ascii_escape.R <包目录>
   ```
 
-  （幂等；文件必须可 `parse()` 才算过。）
+  （幂等；文件必须可 `parse()` 才算过。）然后跑配套的**转义审计**——码点敲偏
+  （「见」U+89C1 写成 U+89CF「觏」这类）时 `parse()`、字节扫描、R CMD check
+  全绿，只有把新出现的字逐个目检才抓得住：
+
+  ```sh
+  Rscript scripts/ascii_audit.R <包目录>                    # 硬错误 + 列出基线外的新字
+  Rscript scripts/ascii_audit.R <包目录> --update-baseline  # 目检无误后，与改动一起提交
+  ```
+
+  硬错误（字符串里 `#` 后紧跟转义的 CSS 色值、R/tests 的非 ASCII 字节、parse
+  失败）和基线外的新字符都以退出码 1 结束。基线 `scripts/ascii_audit_baseline.txt`
+  记录"上次目检通过的全部非 ASCII 字符"，所以只报增量。
 - **Rd（man/*.Rd）**：永远字面 UTF-8，Rd 不支持 `\u` 转义。roxygenise 后跑：
 
   ```sh
@@ -79,7 +98,13 @@
   实测）。且裸 hex 会误伤**代码里的数字与 CSS 色值**（3600、#6366f1 这类
   恰好全 hex 且落在 CJK 码位的合法字面量）——修复这类文件用 Edit 精确
   锚点，禁用正则批量转义。事故定案扫描："无引号且非注释的行含 `\uXXXX`
-  = 必是损坏"（合法转义只存在于字符串与注释里）。
+  = 必是损坏"（合法转义只存在于字符串与注释里；ascii_audit 用 `parse()` 的
+  记号流做了这条判定）。
+- **手敲码点同样会敲偏，且比上一条更隐蔽**：形态完全合法——纯 ASCII、`parse()`
+  过、字节扫描过——直到界面上出现错字。批准卡附言框曾把「意见」显示成「意觏」
+  （U+89C1 → U+89CF），同批注释里还有「句枰」「拒绛」「兑底」这类差一两位的码点。
+  定案做法：新写中文一律"字面中文 → ascii_escape"，不凭记忆写转义；确需手写时
+  码点用 R 核实（`utf8ToInt("见")`）；写完跑 ascii_audit，新出现的字逐个对一遍。
 - **HTML 数字实体是同类雷区**：`&#9889;`（⚡）/`&#9201;`（⏱）里的 hex 同样
   会被批量转义器吃成 `&#\u9889;`（渲染成 `&⚡;` 怪字，0.9 状态栏实测）。
   批量修复前先 `grep -n "&#"` 清点实体，修复器必须排除 `&#` 前缀的段；
@@ -89,26 +114,27 @@
 
 | 文件 | 职责 |
 |---|---|
-| `R/config.R` | 配置读写/预设表（`DAI_LLM_PRESETS`）/coerce 模板（0.9 加 `compact_hint`/`title_model`；0.10 加 `confirm`/`confirm_timeout`/`confirm_tools` 与 delegate_*/title_* 跨网关六字段；0.12 加 compact_* 四字段） |
+| `R/config.R` | 配置读写/预设表（`DAI_LLM_PRESETS`）/coerce 模板（0.9 加 `compact_hint`/`title_model`；0.10 加 `confirm`/`confirm_timeout`/`confirm_tools` 与 delegate_*/title_* 跨网关六字段；0.12 加 compact_* 四字段；0.13 加 `run_r_session`（`sub` 默认，`.dairh_norm_run_r_session` 三档归一），`delegate_concurrency` 默认 2→4） |
 | `R/client.R` | provider→ellmer 客户端、模型列表、opencode 会话头（0.9 地板 ellmer ≥ 0.5.1：思考强度单通道 params，api_args 旁路已撤）；0.10 起 `.dairh_aux_cfg` 解析跨网关轻量接入面（delegate/title），usage 挂点带 `base_url`；0.12 加 magpie 分支，`dairh_list_models` 的路径改为手工拼接（`httr2::req_url_path()` 是**替换**不是追加，会吃掉 base_url 末尾的 `/v1`） |
 | `R/magpie.R` | magpie 本地网关（0.12）：地址解析器 `.dairh_magpie_root()`（`MAGPIE_ADDR` > settings.json 的 port > gateway.json 的 addr > 公开默认地址；只读本地文件、不发网络请求、永不报错）、公开占位 key `magpie`、`base_url = "auto"` 占位值（与留空同义）、`dairh_magpie_plugin()` 生成 Agent 插件（模板 `inst/magpie/dairh.agent.js`，字段契约见 usemagpie.ai/docs/plugins；只写文件，不执行外部命令——装插件 `magpie plugin add` 由维护者本人执行） |
-| `R/gate.R` | 批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（mirai worker ⇄ Shiny 主线程），CLI 走终端 y/n，`gate$ask_fn` 可注入自定义后端；超时自动拒绝（向安全侧失败）。卡片可见区只显文件名+行数，变更内容/完整代码进原生 `<details>` 折叠块（0.11，`_brief`/`_detail`）；决策中继子进程由等待段 3s 探针保活（死亡即重启换卡，句柄存 `relay_box` 环境） |
+| `R/gate.R` | 批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（子进程 ⇄ Shiny 主线程——**工具循环实测跑在主线程**，见踩坑表；设了 `mirai::daemons(2)` 不等于在 worker），CLI 走终端 y/n，`gate$ask_fn` 可注入自定义后端；超时自动拒绝（向安全侧失败）。卡片可见区只显文件名+行数，变更内容/完整代码进原生 `<details>` 折叠块（0.11，`_brief`/`_detail`）；决策中继子进程由等待段 3s 探针保活（死亡即重启换卡，句柄存 `relay_box` 环境）；0.13：中继多一个 `what=cancel` 动词（落 `<id>.cancel`），swarm 等待环修墙钟（deadline 是时刻，此前拿已耗秒数比它、恒假）、消费 `.cancel`、瞬时错误重试一次 + 槽位减半退避、`on.exit` 杀子、句柄登记 `swarm_live` |
 | `R/harness.R` | 注册表、钩子（拦截/参数改写）、硬预算、trace 写入（harness 核心）；0.10 起工具统一通道在钩子后、执行前挂批准门（trace 记 `gate` 字段） |
-| `R/tools_agent.R` | 内置工具（含 `.dai_path_guard` 路径限制闸；名单与 harness.R 的 `.dairh_builtin_tools()` 保持同步）；run_r_code 子进程带图形预配（`.dairh_graphics_prelude`：**Windows 下**掩码默认 `type="cairo"` 的 png/jpeg/bmp/tiff——嵌套 callr 链里 GDI 设备无显示环境起不来，实测主会话正常而子进程 unable to start png() device；0.11 追修：mac CI 强制 cairo 开设备不报错也不落盘、同进程平台默认正常，**非 Windows 不动 type**，units=px 与目录预检保留全平台；capabilities 在 base 不在 grDevices，写 `grDevices::capabilities` 会静默废掉整个掩码）；show_plot 尊重 image_results 无视觉开关 |
+| `R/tools_agent.R` | 内置工具（含 `.dai_path_guard` 路径限制闸；名单与 harness.R 的 `.dairh_builtin_tools()` 保持同步）；run_r_code 子进程带图形预配（`.dairh_graphics_prelude`：**Windows 下**掩码默认 `type="cairo"` 的 png/jpeg/bmp/tiff——嵌套 callr 链里 GDI 设备无显示环境起不来，实测主会话正常而子进程 unable to start png() device；0.11 追修：mac CI 强制 cairo 开设备不报错也不落盘、同进程平台默认正常，**非 Windows 不动 type**，units=px 与目录预检保留全平台；capabilities 在 base 不在 grDevices，写 `grDevices::capabilities` 会静默废掉整个掩码）；show_plot 尊重 image_results 无视觉开关；0.13 run_r_code 的执行体移到 rworker.R，工具闭包只做分发（多一个 `reset` 参数，描述与提示词按 `run_r_session` 档位分两套） |
 | `R/agent.R` | 系统提示词、`dairh_new_agent()` 组装 |
 | `R/mode.R` | 计划/构建模式：`.dairh_set_mode()` 热切换核心（复用同一 state env 重建工具集 + `set_system_prompt`/`set_tools` 原地换，trace 记 `mode` 事件）；`.dairh_plan_dropped_tools` 是计划模式物理裁剪清单；0.12 `.dairh_apply_cfg()` 同一机制用于"保存设置后把工具/提示词类字段原地应用到运行中的会话"（运行时模式优先于配置里的 mode；trace 记 `apply_cfg`） |
 | `R/review.R` | 工具参数 LLM 审查（0.12，`review` 默认关）：pre_tool 钩子 `__dairh_review`，`.dairh_review_sync()` 随 `dairh_agent_tools()` 同步（主对话/子代理/热切换/保存即时应用同一口径）；判定走裸 HTTP 的 Chat Completions（为了硬超时 10 秒，option `daiRH.review_timeout_s` 供测试），**一律 fail-open**：失败/超时/看不懂/协议不支持全放行；回话只认开头是 DENY/拒绝/拦截/禁止 |
-| `R/handoff.R` | 结构化交接协议（0.11）：task book（主→子）与 report（子→主）双 schema、progress 进度文件（每子一个，工具每步覆写）、handoff 目录读写、changes 分账 glob/计数（徽章/弹窗合并用） |
-| `R/subagent.R` | 子代理委派：单任务薄壳（行为同 0.7）+ `delegate_one` 核心 + tasks 数组调度器（面板>1 件走 swarm——每子一 callr 进程、并发 `delegate_concurrency`、墙钟 `delegate_wall_s`；控制台串行）+ `dairh_delegate_child_main` 子进程入口（结果走文件）；深度锁 1 层、独立预算、0.10 起批准门随委派继承 + delegate_* 跨网关接入面 |
+| `R/rworker.R` | 常驻 R 会话（0.13）：`.dairh_r_eval` 求值体（一次性与常驻共用；`setTimeLimit` 到点的 condition 是 simpleError，**没有** `"timeout"` 类，按消息文本认）、`.dairh_rsess_boot` 裸闭包 worker（目录文件协议：`pid`/`<n>.job`/`<n>.out`/`.claim`/`.running`/`boot`，tmp+rename 发布，取编号最小的未处理作业、不假设编号连续）、客户端 `.dairh_rsess_run`（判活 = pid + 创建时间防复用、`boot` 目录创建即选举、看门狗按 pid 强杀）、`.dai_run_r_code` 分发入口与 `.dairh_r_format` |
+| `R/handoff.R` | 结构化交接协议（0.11）：task book（主→子）与 report（子→主）双 schema、progress 进度文件（每子一个，工具每步覆写）、handoff 目录读写、changes 分账 glob/计数（徽章/弹窗合并用）；0.13 `.dairh_handoff_unlink`（重试前删旧报告——文件名拼法只在这里有） |
+| `R/subagent.R` | 子代理委派：单任务薄壳（行为同 0.7）+ `delegate_one` 核心 + tasks 数组调度器（面板>1 件走 swarm——每子一 callr 进程、并发 `delegate_concurrency`、墙钟 `delegate_wall_s`；控制台串行）+ `dairh_delegate_child_main` 子进程入口（结果走文件）；深度锁 1 层、独立预算、0.10 起批准门随委派继承 + delegate_* 跨网关接入面；0.13 `.dairh_swarm_launch` 受监督启动（面板死则子进程随 Job 收走）+ `swarm_live` 登记表、`.dairh_swarm_transient` 瞬时错误判据、子代理 `st$rsess`（按任务 id 另起常驻 R 会话，退出时撤目录）、墙钟下限 option `daiRH.swarm_wall_min` 供测试 |
 | `R/skills.R` | 技能库（约定目录 + read_skill 工具的渐进加载） |
 | `R/compact.R` | 上下文压缩核心（transcript 渲染 / 一次性摘要 / set_turns 重水合 / 预算重置；面板按钮与 CLI /compact 共用）；0.12 `compact_model` 轻量模型接入面（`.dairh_compact_cfg`：换模型即清空思考强度，compact_* 三字段走 `.dairh_aux_cfg`；trace 的 compact 事件记 `model`） |
 | `R/history.R` | 历史会话体检（0.12）：`dairh_history_check()` 只读地逐行过 ellmer 重放校验器；`repair = TRUE` 只修 recorded `version` 类型不对这一类——先备份 `.pre-repair.bak`、修完再校验才落盘，会话里另有问题的整卷跳过。**面板启动时不做任何自动改写**（维护者明确要求不动历史会话）；写回复用 shinychat 的序列化形态 `serializeJSON(digits = 17)`（实测与现存存档逐字节一致） |
 | `R/usage.R` | token 用量日志（`dairh_client()` 构造时经 `on_request_start`/`on_request_end` 回调对单漏斗挂点；0.7 起行内含 `duration_s`/`tok_per_s`，并把 rate env 挂 `attr(client,".dairh_rate")` 供面板显示 tok/s；0.9 起行内可选 `reasoning_tokens`——从 `turn@json` 原始响应取明细，未上报时整字段省略——另有 `.dairh_ctx_hot` 压缩提示阈值门；`DAIRH_USAGE_LOG=0` 旁路；测试用 `options(daiRH.usage_dir=)` 换目录） |
 | `R/context.R` | RStudio 编辑器上下文/主会话桥；0.8 项目概览（`.dairh_project_brief`：git 快照 system2 / 目录树两层 / 工作区摘要桥接优先，逐项静默降级，进系统提示 `## 项目概览`） |
 | `R/background.R` | 后台模式：callr 面板子进程、能力桥、孤儿回收 |
-| `R/app_shiny.R` | 面板 UI/CSS/设置 modal；shinychat 接线（chat_ui/chat_server）；0.11 起 gate JS 三 handler（append/clear/replace 原地更新）、`panel_gate_ui` 无条件注册 + 中继惰性启动、变更徽章/弹窗按 token 前缀 glob 合并主账本与子分账、设置页 delegate_concurrency/delegate_wall_s |
+| `R/app_shiny.R` | 面板 UI/CSS/设置 modal；shinychat 接线（chat_ui/chat_server）；0.11 起 gate JS 三 handler（append/clear/replace 原地更新）、`panel_gate_ui` 无条件注册 + 中继惰性启动、变更徽章/弹窗按 token 前缀 glob 合并主账本与子分账、设置页 delegate_concurrency/delegate_wall_s；0.13 `st_gate$gate_dir`（confirm 关时 swarm 停止按钮仍需门目录）、主代理 `rsess` 目录（绝对路径）、onStop 收走 swarm 子进程与常驻 worker、设置页 `run_r_session` 下拉、并发上限 16 |
 | `R/cli.R` | 控制台 CLI（readline 循环 + ellmer 流式回显） |
-| `scripts/` | 维护工具（ascii_escape / fix_rd），已 .Rbuildignore |
+| `scripts/` | 维护工具（ascii_escape 转义 / ascii_audit 转义审计 + 其基线 / fix_rd），已 .Rbuildignore |
 | `dev/` | 维护脚本与视觉源素材（make_logo.R 资产生成 / build_site.R 站点重建 / daiRH-character.png 人物立绘），已 .Rbuildignore；logo 与吉祥物全家桶都从这一张源图派生 |
 | `_pkgdown.yml` + `docs/` | 站点配置与产物（docs 提交进 main） |
 
@@ -117,8 +143,9 @@
 ```sh
 # 1) 单测（必须走 test_local 加载源码包；library(daiRH)+test_dir 跑的是
 #    已安装旧版——0.4 曾因此假红；不要加 --vanilla，C locale 下中文断言两侧
-#    编码表征不一致会出假红）。本地基线（0.12）：212 个 test_that / 1105 条断言，
-#    FAIL 0 | WARN 0
+#    编码表征不一致会出假红）。注意 test_local 管不到 callr 子进程——跨进程
+#    E2E 测的是已安装包，见踩坑表"子进程里跑的是已安装的包"）。
+#    本地基线（0.13）：234 个 test_that / 1240 条断言，FAIL 0 | WARN 0
 Rscript -e "testthat::test_local('<包目录>')"
 
 # 2) 装 CI 同参数的本地 R CMD check 门（0.5.1 之前缺这道门发生过：
@@ -328,6 +355,44 @@ base 函数（`%||%` 是 R 4.4 新货）；②静默吞错的 tryCatch 叠加"�
 ③文件级 mock 永远测不到"序列化跨进程"这一层，子进程服务（中继 HTTP、
 run_r_code 掩码）必须配真子进程 E2E（起真 httpuv、真发决定四态），让
 CI 的老 R runner 替用户先踩雷。
+
+**`mirai::daemons(2)` 不等于工具循环在 worker（0.13 规划期误判）**：面板启动
+设了 `daemons(2)`，`R/gate.R` 文件头也按"工具循环跑在 mirai worker"的原始
+设计写着——但实测（`R/app_shiny.R` 的 0.10 批注、`R/gate.R` 直连架构注、
+NEWS 0.10.0 三处一致）`ExtendedTask$invoke` 在 daemons 已设时仍同步执行，
+工具循环跑在 Shiny 主线程。误判的代价：据此推出"swarm 等待不冻面板、中继
+可以去掉、等待环应异步化"——三条全错，`daemons(2)` 只是保险。判据：
+`sw_send` 依赖 `panel_gate_ui$session`（不进 state、不序列化进 worker），
+工具循环若真在 worker 里，进度卡根本到不了浏览器。规矩：①判断"代码跑在
+哪个进程"以带实测记录的注释 + 可观察旁证为准，不以"设了什么"推断；
+②等待环不泵任何事件——`later::run_now` 在真面板里会级联进 shiny 的
+serviceApp 卡死；③"异步化"要动的不是等待环而是工具闭包（promise 链 +
+`promises` 依赖 + 五个进行中操作的守卫），另立项、先实测再做。
+
+**时刻与秒数不能混比（0.13 修复，0.11 起潜伏）**：`deadline <- t0 + wall`
+（POSIXct）却拿 `as.numeric(difftime(now, t0, "secs")) >= deadline` 去比——
+已耗秒数对 epoch 秒，永假，`delegate_wall_s` 从未生效。parse、check、全部
+测试都过，只因没有一条测试让墙钟真的到点。规矩：①时间比较两边同类型同
+单位（时刻比时刻、时长比时长）；②每条"超时/上限"类逻辑必须有一条**真到点**
+的测试——下限做成 option 钩子（`daiRH.swarm_wall_min`），3 秒跑完。
+
+**常驻 worker 的两端都要有"对面死了怎么办"（0.13）**：`R/rworker.R` 的
+worker 是裸 callr 子进程，靠目录里的文件协议通信。客户端死：worker 空闲
+10 分钟退出、目录被撤即退；worker 死：客户端按 pid + 创建时间判活（防 pid
+复用）后重新选举启动；C 层阻塞由客户端看门狗按 pid 强杀。三个实测细节：
+①`setTimeLimit` 到点抛的 condition 类是 `simpleError`（**没有** `"timeout"`
+类），只能按消息文本认——写成 `inherits(e, "timeout")` 会把超时报成普通
+报错；②受监督句柄必须持有（`.dairh_harness_env$rsess_procs`），被 GC 回收
+会关掉 Job、连带杀掉 worker；③杀进程后要等它真的退出再撤目录——删除挂起
+中的文件打不开，Windows 上留半截目录（`Permission denied` 警告）。
+
+**子进程里跑的是已安装的包，不是源码（0.13 实测）**：swarm 子进程、批准门
+中继、常驻 worker 都是 callr 子进程，经 `getFromNamespace(..., "daiRH")`
+加载**库里的已安装包**；`pkgload::load_all()`（`devtools::test()` 的默认
+路径）管不到子进程——实测父进程看得见新函数、子进程加载的是旧安装。后果：
+改了要在子进程里跑的代码后本地测试全绿，测的却全是旧安装。规矩：本地
+验证走 `R CMD check`，或先装到临时库再把临时库放到 `.libPaths()` 最前
+（CI 的 check 从源码安装，不受影响）。
 
 ## 发布清单
 

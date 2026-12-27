@@ -14,7 +14,11 @@
   paste(c(
     "\u4F60\u662F DaiRH \u4E3B Agent \u59D4\u6D3E\u7684\u5B50\u4EE3\u7406\uFF08Sub-agent\uFF09\uFF0C\u53EA\u9762\u5BF9\u4E00\u6B21\u6027\u4EFB\u52A1\uFF1A",
     "- \u53EA\u505A\u4EFB\u52A1\u63CF\u8FF0\u91CC\u4EA4\u529E\u7684\u4E8B\uFF0C\u4E0D\u5C55\u5F00\u65E0\u5173\u5DE5\u4F5C\uFF1B\u5B8C\u6210\u540E\u76F4\u63A5\u8F93\u51FA\u7ED3\u679C\u672C\u8EAB\uFF08\u4E0D\u5BA2\u5957\u3001\u4E0D\u8BF7\u6C42\u786E\u8BA4\uFF09\u3002",
-    "- \u5DE5\u5177\u4F7F\u7528\u89C4\u5219\u3001\u5B89\u5168\u8FB9\u754C\u4E0E\u4E3B Agent \u4E00\u81F4\uFF1A\u6587\u4EF6\u64CD\u4F5C\u9650\u9879\u76EE\u76EE\u5F55\uFF0Crun_r_code \u5728\u9694\u79BB\u5B50\u8FDB\u7A0B\u8DD1\uFF08\u6BCF\u6BB5\u4EE3\u7801\u81EA\u5E26 library()\uFF09\u3002",
+    if (.dairh_run_r_persistent(list(tag = "sub"), cfg)) {
+      "- \u5DE5\u5177\u4F7F\u7528\u89C4\u5219\u3001\u5B89\u5168\u8FB9\u754C\u4E0E\u4E3B Agent \u4E00\u81F4\uFF1A\u6587\u4EF6\u64CD\u4F5C\u9650\u9879\u76EE\u76EE\u5F55\uFF0Crun_r_code \u5728\u9694\u79BB\u7684\u5E38\u9A7B R \u5B50\u8FDB\u7A0B\u91CC\u8DD1\uFF08\u5BF9\u8C61\u4E0E\u5DF2\u52A0\u8F7D\u7684\u5305\u5728\u672C\u4EFB\u52A1\u5185\u4FDD\u7559\uFF0C\u4E0D\u5FC5\u6BCF\u6BB5\u91CD\u590D library()\uFF1B\u9700\u8981\u5E72\u51C0\u73AF\u5883\u4F20 reset=TRUE\uFF09\u3002"
+    } else {
+      "- \u5DE5\u5177\u4F7F\u7528\u89C4\u5219\u3001\u5B89\u5168\u8FB9\u754C\u4E0E\u4E3B Agent \u4E00\u81F4\uFF1A\u6587\u4EF6\u64CD\u4F5C\u9650\u9879\u76EE\u76EE\u5F55\uFF0Crun_r_code \u5728\u9694\u79BB\u5B50\u8FDB\u7A0B\u8DD1\uFF08\u6BCF\u6BB5\u4EE3\u7801\u81EA\u5E26 library()\uFF09\u3002"
+    },
     "- \u5168\u7A0B\u7B80\u4F53\u4E2D\u6587\uFF1B\u4EE3\u7801/\u62A5\u9519\u4FE1\u606F\u4FDD\u7559\u82F1\u6587\u539F\u6587\u3002\u8F93\u51FA\u7CBE\u7EC3\u7ED3\u6784\u5316\uFF0C\u91CD\u8981\u7ED3\u8BBA\u5148\u8BF4\u3002",
     "- \u5DE5\u5177\u8C03\u7528\u6709\u786C\u9884\u7B97\uFF0C\u6B65\u9AA4\u8981\u5408\u5E76\u7CBE\u7B80\uFF1B\u9884\u7B97\u5C06\u5C3D\u65F6\u76F4\u63A5\u7ED9\u51FA\u7ED3\u8BBA\u3002",
     if (isTRUE(cfg$restrict_paths)) {
@@ -25,7 +29,7 @@
   ), collapse = "\n")
 }
 
-# \u6574\u6570\u9885\u4F4D\uFF08subagent_max_steps / delegate_concurrency / delegate_wall_s \u5171\u7528\u60EF\u6CD5\uFF09\u3002
+# \u6574\u6570\u94B3\u4F4D\uFF08subagent_max_steps / delegate_concurrency / delegate_wall_s \u5171\u7528\u60EF\u6CD5\uFF09\u3002
 .dairh_swarm_int <- function(v, default, min = 1L) {
   x <- suppressWarnings(as.integer(v %||% default))
   if (length(x) != 1L || is.na(x) || x < min) x <- as.integer(default)
@@ -66,6 +70,8 @@
   sub_state <- .dairh_new_state(cfg)
   sub_state$budget <- steps
   sub_state$tag <- "sub"
+  # 0.13 \u5B50\u4EE3\u7406\u7684\u5E38\u9A7B R \u4F1A\u8BDD\u6309\u4EFB\u52A1 id \u53E6\u8D77\uFF1A\u4E0E\u540C\u8FDB\u7A0B\u4E3B\u4EE3\u7406/\u5176\u5B83\u5B50\u4EE3\u7406\u4E92\u4E0D\u4E32\u5BF9\u8C61
+  sub_state$rsess <- .dairh_rsess_dir(tb$id)
   # 0.10 \u6279\u51C6\u95E8/\u8D26\u672C/trace \u968F\u59D4\u6D3E\u7EE7\u627F\uFF08\u4EC5\u540C\u8FDB\u7A0B\u8DEF\u5F84\uFF1Bswarm \u5B50\u8FDB\u7A0B\u91CC
   # gate \u7531 child_main \u76F4\u63A5\u6302\uFF0Ctrace_file \u7559\u7A7A\u8BA9\u5B50\u8FDB\u7A0B\u81EA\u5EFA\u3010pid \u540E\u7F00\u5929\u7136\u5206\u6587\u4EF6\u3011\uFF09
   if (!is.null(state) && !is.null(state$gate)) sub_state$gate <- state$gate
@@ -190,13 +196,16 @@
 
 # ---- \u5E76\u884C\u59D4\u6D3E\uFF08swarm\uFF0C\u4EC5\u9762\u677F\uFF09----------------------------------------------
 # \u6BCF\u5B50\u4E00 callr \u8FDB\u7A0B\uFF08\u5B50\u5165\u53E3 dairh_delegate_child_main\uFF0C\u7ED3\u679C\u8D70\u6587\u4EF6\uFF09\uFF1B
-# \u5E76\u53D1\u69FD\u4F4D delegate_concurrency\uFF08\u9ED8\u8BA4 2\uFF0C\u672C\u5730\u6A21\u578B\u541E\u5410\u4F1A\u88AB\u5E76\u53D1\u644A\u8584\uFF09\uFF1B
+# \u5E76\u53D1\u69FD\u4F4D delegate_concurrency\uFF08\u9ED8\u8BA4 4\uFF0C0.13 \u8D77\uFF1B\u672C\u5730\u6A21\u578B\u541E\u5410\u4F1A\u88AB\u5E76\u53D1\u644A\u8584\uFF09\uFF1B
 # \u7B49\u5F85\u73AF .dairh_swarm_wait \u5728 gate.R\uFF08\u590D\u7528\u76F4\u8FDE\u67B6\u6784\uFF1A\u6587\u4EF6\u534F\u8BAE + \u6D88\u606F\u6CE8\u5165\uFF09\u3002
 .dairh_delegate_swarm <- function(tks, cfg, state) {
   handoff <- state$handoff_dir %||% .dairh_handoff_dir_default()
   state$handoff_dir <- handoff
-  con <- .dairh_swarm_int(cfg$delegate_concurrency, 2L)
-  wall <- .dairh_swarm_int(cfg$delegate_wall_s, 600L, 30L)
+  con <- .dairh_swarm_int(cfg$delegate_concurrency, 4L)
+  # \u5899\u949F\u4E0B\u9650\u9ED8\u8BA4 30 \u79D2\uFF1B\u6D4B\u8BD5\u7ECF option daiRH.swarm_wall_min \u8C03\u4F4E\u3002
+  wall_min <- suppressWarnings(as.integer(getOption("daiRH.swarm_wall_min", 30L)[[1]]))
+  if (length(wall_min) != 1L || is.na(wall_min) || wall_min < 1L) wall_min <- 30L
+  wall <- .dairh_swarm_int(cfg$delegate_wall_s, 600L, wall_min)
   delegation_id <- sprintf("d%d-%04x",
     as.integer(Sys.time()), sample.int(65535L, 1L))
   base_changes <- state$changes_file %||% file.path(tempdir(),
@@ -228,6 +237,10 @@
   # \u53EA\u5728\u8FD4\u56DE\u503C\u91CC\uFF0C\u89C1 gate.R swarm_wait \u5C3E\u6CE8\uFF09\u3002
   subs <- .dairh_swarm_wait(state, subs, con, wall, handoff, delegation_id,
     cfg = cfg)
+  cancelled <- isTRUE(attr(subs, "dairh_cancelled"))
+  wall_hit <- isTRUE(attr(subs, "dairh_wall_hit"))
+  attr(subs, "dairh_cancelled") <- NULL
+  attr(subs, "dairh_wall_hit") <- NULL
   dur <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
   ok_n <- sum(vapply(subs, function(s) {
     !is.null(s$report) && !identical(s$report$status, "failed")
@@ -241,24 +254,90 @@
     delegation_id = delegation_id,
     duration_s = round(dur, 3),
     ok_tasks = ok_n,
+    stopped = if (cancelled) "cancel" else if (wall_hit) "wall" else "",
     result = .dai_clip(sprintf("%d/%d", ok_n, length(subs)), 400)
   ))
+  lost <- if (cancelled) {
+    "\u7528\u6237\u7EC8\u6B62\uFF1A\u5B50\u8FDB\u7A0B\u5DF2\u505C\u6B62\uFF0C\u672A\u4EA7\u51FA\u62A5\u544A"
+  } else if (wall_hit) {
+    sprintf("\u8D85\u8FC7\u5899\u949F %d \u79D2\u88AB\u7EC8\u6B62\uFF0C\u672A\u4EA7\u51FA\u62A5\u544A", wall)
+  } else {
+    "\u5B50\u8FDB\u7A0B\u672A\u4EA7\u51FA\u62A5\u544A\uFF08\u88AB\u7EC8\u6B62/\u5D29\u6E83\uFF09"
+  }
   blocks <- vapply(subs, function(s) {
     if (is.null(s$report)) {
       .dairh_report_format(.dairh_report_new(s$id, "failed",
-        findings = "\u5B50\u8FDB\u7A0B\u672A\u4EA7\u51FA\u62A5\u544A\uFF08\u88AB\u7EC8\u6B62/\u5D29\u6E83\uFF09",
-        budget = 0L, duration_s = 0))
+        findings = lost, budget = 0L, duration_s = 0))
     } else {
       .dairh_report_format(s$report)
     }
   }, "")
-  prefix <- if (ok_n == 0L) {
+  n_all <- length(subs)
+  prefix <- if (cancelled && ok_n == 0L) {
+    "FAIL: \u5E76\u884C\u59D4\u6D3E\u88AB\u7528\u6237\u7EC8\u6B62\uFF0C\u6CA1\u6709\u5B50\u4EFB\u52A1\u5B8C\u6210\u3002\n\n"
+  } else if (cancelled) {
+    sprintf("OK: \u5E76\u884C\u59D4\u6D3E\u88AB\u7528\u6237\u7EC8\u6B62\uFF0C\u5DF2\u5B8C\u6210 %d/%d\uFF08\u7528\u65F6 %.1f \u79D2\uFF09\uFF0C\u5176\u4F59\u5DF2\u505C\u6B62\u3002\n\n",
+      ok_n, n_all, dur)
+  } else if (wall_hit && ok_n == 0L) {
+    sprintf("FAIL: \u5E76\u884C\u59D4\u6D3E\u8D85\u8FC7\u5899\u949F %d \u79D2\u88AB\u7EC8\u6B62\uFF0C\u6CA1\u6709\u5B50\u4EFB\u52A1\u5B8C\u6210\u3002\u8BF7\u628A\u4EFB\u52A1\u62C6\u5C0F\uFF0C\u6216\u63D0\u9AD8 delegate_wall_s\u3002\n\n",
+      wall)
+  } else if (wall_hit) {
+    sprintf("OK: \u5E76\u884C\u59D4\u6D3E\u5B8C\u6210 %d/%d\uFF08\u7528\u65F6 %.1f \u79D2\uFF09\uFF0C\u5176\u4F59\u8D85\u8FC7\u5899\u949F %d \u79D2\u88AB\u7EC8\u6B62\u3002\n\n",
+      ok_n, n_all, dur, wall)
+  } else if (ok_n == 0L) {
     "FAIL: \u5E76\u884C\u59D4\u6D3E\u5168\u90E8\u5931\u8D25\u3002\n\n"
   } else {
-    sprintf("OK: \u5E76\u884C\u59D4\u6D3E\u5B8C\u6210\uFF08%d/%d \u6210\u529F\uFF0C\u7528\u65F6 %.1f \u79D2\uFF09\u3002\n\n",
-      ok_n, length(subs), dur)
+    sprintf("OK: \u5E76\u884C\u59D4\u6D3E\u5B8C\u6210\uFF08%d/%d \u6210\u529F\uFF0C\u7528\u65F6 %.1f \u79D2\uFF09\u3002\n\n", ok_n, n_all, dur)
   }
   paste0(prefix, paste(blocks, collapse = "\n\n"))
+}
+
+# 0.13 \u77AC\u65F6\u9519\u8BEF\u5224\u636E\uFF1A\u5B50\u4EE3\u7406\u62A5\u544A\u4E3A failed \u4E14\u7ED3\u8BBA\u6587\u672C\u547D\u4E2D\u9650\u6D41/\u8D85\u65F6/5xx \u7C7B\u5B57\u6837\u3002
+# \u547D\u4E2D\u5219\u7B49\u5F85\u73AF\u628A\u8BE5\u4EFB\u52A1\u91CD\u65B0\u6392\u961F\u4E00\u6B21\uFF08\u6BCF\u4EFB\u52A1\u6700\u591A\u4E00\u6B21\uFF09\uFF0C\u4E0D\u52A8\u5176\u5B83\u5931\u8D25\u3002
+.dairh_swarm_transient <- function(x) {
+  txt <- paste(as.character(x %||% ""), collapse = "\n")
+  grepl(paste0("429|rate.?limit|too many requests|overloaded|timed? ?out|timeout|",
+    "\\b5[0-9]{2}\\b|connection (reset|refused)|temporarily unavailable|",
+    "service unavailable|ECONNRESET|ECONNREFUSED"),
+    txt, ignore.case = TRUE, perl = TRUE)
+}
+
+# 0.13 \u5B58\u6D3B\u5B50\u8FDB\u7A0B\u767B\u8BB0\u8868\uFF08\u73AF\u5883\uFF0C\u5F15\u7528\u8BED\u4E49\uFF09\uFF1A\u7B49\u5F85\u73AF\u6BCF\u6B21\u542F\u52A8\u5373\u767B\u8BB0\uFF0C\u6536\u5C3E\u6CE8\u9500\uFF1B
+# \u9762\u677F onStop \u4E0E\u5F02\u5E38\u9000\u51FA\u8DEF\u5F84\u636E\u6B64\u628A\u5B50\u8FDB\u7A0B\u4E00\u5E76\u6536\u8D70\uFF0C\u4E0D\u8BA9\u5B83\u4EEC\u6210\u4E3A\u5B64\u513F\u3002
+.dairh_swarm_live_env <- function() {
+  env <- .dairh_harness_env
+  if (is.null(env$swarm_live) || !is.environment(env$swarm_live)) {
+    env$swarm_live <- new.env(parent = emptyenv())
+  }
+  env$swarm_live
+}
+
+.dairh_swarm_live_add <- function(id, proc) {
+  if (is.null(proc)) return(invisible(NULL))
+  assign(as.character(id), proc, envir = .dairh_swarm_live_env())
+  invisible(NULL)
+}
+
+.dairh_swarm_live_forget <- function(ids) {
+  live <- .dairh_harness_env$swarm_live
+  if (is.null(live) || !is.environment(live)) return(invisible(NULL))
+  for (id in as.character(ids)) {
+    if (exists(id, envir = live, inherits = FALSE)) rm(list = id, envir = live)
+  }
+  invisible(NULL)
+}
+
+.dairh_swarm_live_kill_all <- function() {
+  live <- .dairh_harness_env$swarm_live
+  if (is.null(live) || !is.environment(live)) return(invisible(FALSE))
+  any_killed <- FALSE
+  for (id in ls(live, all.names = TRUE)) {
+    p <- live[[id]]
+    ok <- tryCatch(isTRUE(p$kill()), error = function(e) FALSE)
+    any_killed <- any_killed || ok
+    rm(list = id, envir = live)
+  }
+  invisible(any_killed)
 }
 
 # \u542F\u52A8\u4E00\u4E2A\u5B50\u8FDB\u7A0B\uFF08\u8C03\u5EA6\u5668\u7528\uFF09\uFF1B\u5B50\u5165\u53E3\u4E09\u884C shim \u2192 \u5DF2\u5B89\u88C5\u5305\u547D\u540D\u7A7A\u95F4\u3002
@@ -270,11 +349,14 @@
     progress_file = sub$progress_file,
     gate = state$gate %||% NULL
   )
+  # 0.13 supervise=TRUE\uFF1A\u9762\u677F\u8FDB\u7A0B\u6B7B\u4EA1\u65F6\u5B50\u8FDB\u7A0B\u968F Job \u4E00\u540C\u6536\u8D70\uFF08\u53E5\u67C4\u5728\u7B49\u5F85\u73AF\u4E0E
+  # \u767B\u8BB0\u8868\u91CC\u5168\u7A0B\u6301\u6709\u2014\u2014\u88AB GC \u56DE\u6536\u7684\u53E5\u67C4\u4F1A\u5173\u6389 Job\uFF0C\u90A3\u624D\u662F\u8BEF\u6740\u7684\u6765\u6E90\uFF09\u3002
   callr::r_bg(
     func = function(tb, c, o) {
       utils::getFromNamespace("dairh_delegate_child_main", "daiRH")(tb, c, o)
     },
-    args = list(tb = sub$tb, c = cfg, o = opts)
+    args = list(tb = sub$tb, c = cfg, o = opts),
+    supervise = TRUE
   )
 }
 
@@ -298,6 +380,10 @@ dairh_delegate_child_main <- function(tb, cfg, opts = list()) {
   st <- .dairh_new_state(cfg)
   st$budget <- steps
   st$tag <- "sub"
+  st$rsess <- .dairh_rsess_dir(tb$id)
+  # \u5B50\u8FDB\u7A0B\u9000\u51FA\u65F6\u64A4\u6389\u81EA\u5DF1\u7684\u5E38\u9A7B R \u4F1A\u8BDD\u76EE\u5F55\uFF1Aworker \u89C1\u76EE\u5F55\u6D88\u5931\u5373\u9000\u51FA
+  on.exit(tryCatch(unlink(st$rsess, recursive = TRUE, force = TRUE),
+    error = function(e) NULL), add = TRUE)
   if (!is.null(opts$gate)) st$gate <- opts$gate
   st$changes_file <- changes
   st$progress_file <- prog
