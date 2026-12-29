@@ -31,7 +31,7 @@
 
     <a class="navbar-brand me-2" href="index.html">daiRH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.13.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.14.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -301,6 +301,10 @@
 <td>并行委派（0.11）：并发槽位（默认 4，本地模型吞吐会被并发摊薄）与单次 fan-out 墙钟上限（默认 600 秒，超时杀掉剩余子代理、按 failed 收账）</td>
 </tr>
 <tr>
+<td><code>swarm_max_rounds</code></td>
+<td>蜂群复盘轮上限（0.14，默认 2）：<code>/swarm</code> 执行完允许模型再补一轮的次数，超限后汇总直接总结交付；保存后即时生效</td>
+</tr>
+<tr>
 <td><code>run_r_session</code></td>
 <td>
 <code>run_r_code</code> 的 R 会话（0.13）：<code>sub</code>（默认，仅子代理常驻）/ <code>on</code>（主代理也常驻）/ <code>off</code>（每段代码新进程，0.12 及以前的行为）。常驻时对象与已加载的包跨调用保留，不必每段重写 <code><a href="https://rdrr.io/r/base/library.html" class="external-link">library()</a></code>；工具参数 <code>reset = TRUE</code> 取干净会话；worker 空闲 10 分钟自动退出</td>
@@ -345,7 +349,7 @@
 </tr>
 </tbody>
 </table>
-<p>保存设置时，<strong>工具与提示词类</strong>字段当场换到运行中的会话上，不用重开面板（0.12）： <code>image_results</code>、<code>allow_edit</code> / <code>allow_run</code>、<code>restrict_paths</code>、<code>allow_subagent</code> / <code>subagent_max_steps</code>、<code>max_steps</code>、<code>review</code>、<code>run_r_session</code>、<code>system_prompt_extra</code>、<code>project_brief</code>。 模型、网关、思考强度、批准门、起标题/压缩用的模型等仍需重开面板；会话正在回复时 保存，全部设置都等重开面板后生效。</p>
+<p>保存设置时，<strong>工具与提示词类</strong>字段当场换到运行中的会话上，不用重开面板（0.12）： <code>image_results</code>、<code>allow_edit</code> / <code>allow_run</code>、<code>restrict_paths</code>、<code>allow_subagent</code> / <code>subagent_max_steps</code>、<code>max_steps</code>、<code>review</code>、<code>run_r_session</code>、<code>swarm_max_rounds</code>、 <code>system_prompt_extra</code>、<code>project_brief</code>。 模型、网关、思考强度、批准门、起标题/压缩用的模型等仍需重开面板；会话正在回复时 保存，全部设置都等重开面板后生效。</p>
 <blockquote>
 <p><strong>本地网关路线（推荐给”多家订阅、多把 key”的用户）</strong>：<a href="https://github.com/yetone/magpie" class="external-link">magpie</a> 把各家 API key、订阅额度与本地模型池成一张 <code>provider/model</code> 清单，本机同时说 OpenAI Chat / Responses / Anthropic Messages 三种协议。daiRH 0.12 起内置它——设置里 provider 选 <code>magpie</code> 即可，网关地址自动发现。其他任意 “web → OpenAI 兼容” 网关 照旧能接：provider 选 <code>OpenAI 兼容</code>、<code>base_url</code> 指过去即可，插件零改动。</p>
 </blockquote>
@@ -402,6 +406,8 @@
 <h3 id="子代理委派delegate_task">子代理委派（delegate_task）<a class="anchor" aria-label="anchor" href="#%E5%AD%90%E4%BB%A3%E7%90%86%E5%A7%94%E6%B4%BEdelegate_task"></a>
 </h3>
 <p>独立子任务不用占用主对话：主 Agent 调 <code>delegate_task(task)</code>，一个全新的 Chat 带着同样的 工具集去跑（上下文隔离，子代理看不到主对话；深度锁 1 层防递归；独立硬预算 <code>subagent_max_steps</code>）。适合”跑一遍测试汇总失败项”“独立调研某个包的用法”这类跑腿活。 0.11 起 <code>delegate_task</code> 还收 <strong><code>tasks</code> 数组</strong>——一次声明多个独立子任务，面板模式下 <strong>每个子任务一个独立子进程并行跑</strong>：并发槽位 <code>delegate_concurrency</code>（默认 4）、 墙钟 <code>delegate_wall_s</code>（默认 600 秒）、聊天流下方进度卡实时显示每子的状态与步数， 干完以<strong>结构化报告</strong>（状态/步数/产物/结论）回主代理；控制台模式数组退化为串行。 0.13 起进度卡带<strong>“停止”按钮</strong>——点一下终止全部子进程，已完成的报告照常回收； 子代理因限流/超时/5xx 整体失败时自动重试一次（并发槽位临时减半）；子代理的 <code>run_r_code</code> 走<strong>常驻 R 会话</strong>（<code>run_r_session</code>，多段代码共用一个子进程）。 <code>delegate_model</code> 可让子代理走轻量模型（留空 = 主模型；usage 日志的 model 字段 自动跟随，省了多少对账即知）。0.10 起子代理还能走<strong>另一家网关</strong>： <code>delegate_base_url</code> + <code>delegate_api_key_env</code>（+可选 <code>delegate_provider</code>）—— 主模型吃套餐、跑腿活甩便宜端点，各花各的账。</p>
+<p>0.14 起还有<strong>蜂群模式</strong>：聊天里发 <code>/swarm &lt;总目标&gt;</code>（CLI 同名命令）或让模型调 <code>swarm</code> 工具——主代理调研后产出<strong>任务板</strong>（每任务 name / 目标 / 要写的文件 / depends_on / 验收标准），先弹<strong>任务板确认卡</strong>给你过目（可取消并附言，意见原文 送回重新规划），批准后按依赖顺序并行执行（上游没出报告不启动下游；要写的文件 重叠会在卡上标黄警示），执行完带<strong>复盘指令</strong>：有缺口可再补一轮，轮数封顶 <code>swarm_max_rounds</code>（默认 2）。</p>
+<p>执行期间你还能<strong>插话 / 排队 / 停止</strong>：Agent 干活时在输入框回车，消息经中继 当场送进下一个工具边界（以”用户插话”拼进工具结果），没赶上的在本轮结束自动 作为新消息送入；聊天流下方”⏹ 停止本轮”按钮刹住工具段（当前工具执行完即收尾， 长代码执行会连常驻会话一起重置），模型流式响应段按 <strong>Esc</strong> 即时打断。</p>
 </div>
 <div class="section level3">
 <h3 id="变更前批准门010">变更前批准门（0.10）<a class="anchor" aria-label="anchor" href="#%E5%8F%98%E6%9B%B4%E5%89%8D%E6%89%B9%E5%87%86%E9%97%A8010"></a>

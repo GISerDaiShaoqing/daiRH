@@ -599,4 +599,52 @@ test_that("relay child answers real HTTP decisions (bare-closure hygiene)", {
   expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
   expect_true(file.exists(file.path(dir, "d1735000000000-1a2f.cancel")))
   expect_false(file.exists(file.path(dir, "d1735000000000-1a2f.decision")))
+  # 0.14 insert verb: messages typed during a busy turn land as <id>.insert;
+  # several pile up joined by a \u0002 byte; the note is NOT duplicated as
+  # .note for inserts; an empty note is rejected
+  ins <- file.path(dir, "main.insert")
+  r <- hit("id=main&what=insert&note=%E4%BD%A0%E5%A5%BD")
+  expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
+  expect_identical(readBin(ins, "raw", n = 1e6), charToRaw("\u4f60\u597d"))
+  r <- hit("id=main&what=insert&note=second")
+  expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
+  expect_identical(readBin(ins, "raw", n = 1e6),
+    charToRaw("\u4f60\u597d\u0002second"))
+  expect_false(file.exists(file.path(dir, "main.note")))
+  r <- hit("id=main&what=insert")
+  expect_identical(httr2::resp_body_string(r), "daiRH-gate-reject")
+  # 0.14: the note must land BEFORE the decision (same-origin race as
+  # .always) \u2014 a wait loop that reads the decision exits immediately, so a
+  # note written after it would be lost for the whole round
+  r <- hit("id=rel-http-5&what=deny&note=fix%20it")
+  expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
+  expect_true(file.exists(file.path(dir, "rel-http-5.note")))
+  expect_true(file.exists(file.path(dir, "rel-http-5.decision")))
+})
+
+# 0.14 regression: shiny::HTML() joins its vector arguments with SPACES
+# (newlines = 0), so a JS "//" comment swallows the rest of the block into a
+# SyntaxError and none of the card handlers register. The scripts must carry
+# real newlines and contain no JS-style comments; every inline script must
+# parse as JavaScript.
+test_that("panel inline scripts carry newlines and are syntax-clean", {
+  html <- as.character(dairh_panel_ui(dairh_config_default()))
+  scripts <- regmatches(html,
+    gregexpr("(?s)<script[^>]*>(.*?)</script>", html, perl = TRUE))[[1]]
+  inner <- gsub("^<script[^>]*>|</script>$", "", scripts)
+  inner <- inner[nzchar(inner)]
+  expect_gt(length(inner), 0)
+  for (js in inner) {
+    expect_true(grepl("\n", js, fixed = TRUE),
+      info = paste0("script lacks newlines: ", substr(js, 1, 80)))
+    expect_false(grepl("(^|[;\n ]) *//[^\"'\n]*$", js, perl = TRUE),
+      info = paste0("script has a trailing // comment: ", substr(js, 1, 80)))
+  }
+  has_v8 <- requireNamespace("V8", quietly = TRUE)
+  skip_if_not(has_v8, "V8 not installed")
+  ctx <- V8::v8()
+  for (js in inner) {
+    expect_silent(tryCatch(ctx$eval(paste0("(function(){", js, "})")),
+      error = function(e) stop(e$message)))
+  }
 })

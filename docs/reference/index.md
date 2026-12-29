@@ -30,6 +30,8 @@
   : 按配置构建 ellmer Chat 对象
 - [`dairh_list_models()`](https://gisersqdai.top/daiRH/reference/dairh_list_models.md)
   : 列出当前端点可用的模型
+- [`dairh_board_confirm()`](https://gisersqdai.top/daiRH/reference/dairh_board_confirm.md)
+  : 手动确认待定的任务板（确认卡不可见时的兑底通道）
 
 ## 本地网关（magpie）
 

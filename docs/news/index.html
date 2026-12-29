@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">daiRH</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.13.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.14.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -30,6 +30,15 @@
       <small>Source: <a href="https://github.com/GISerDaiShaoqing/daiRH/blob/HEAD/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.14.0" id="dairh-0140">daiRH 0.14.0<a class="anchor" aria-label="anchor" href="#dairh-0140"></a></h2>
+<ul><li>
+<strong>执行中排队/插话/打断</strong>（终结”Agent 干活时你插不上话”）：面板的工具循环 同步跑在 Shiny 主线程，shinychat 在 busy 期间锁的是”提交”而不是编辑器—— 此前执行中你只能干等。现在 busy 时回车（或点发送）经批准门中继落 <code>main.insert</code>：轮内的下一个工具边界<strong>当场插话</strong>（文本以”（用户插话）” 拼进本步工具结果，模型下一跳立即看见，与批准附言同形）；本轮没赶上的 <strong>轮末自动排队送入</strong>（多条排队消息依次送，Content 类工具结果拼不了附言 的残留也一并兜底）。工具段可踩刹车：聊天流下方新增”⏹ 停止本轮”按钮 （走 0.13 的中继通道落 <code>main.cancel</code>）——当前工具执行完即拒后续调用， 模型按硬预算 veto 的同形模板”总结收尾”；模型流式响应段用<strong>原生 Esc</strong> （shinychat 的取消通道，本轮已显式开启）即时打断。长代码执行也能停： 常驻 R 会话的客户端轮询命中停止标记就放弃等待并重置会话（一次性子进程 路径是阻塞调用，不可打断）。swarm 等待与批准卡等待期间点”停止本轮” 立即级联中止。trace 新增 <code>interrupt</code> / <code>interject</code> 事件。</li>
+<li>
+<strong>/swarm 蜂群</strong>：新工具 <code>swarm</code>——主代理调研后产出<strong>任务板</strong> （name / objective / files / depends_on / acceptance），面板先弹<strong>任务板 确认卡</strong>（开始执行 / 取消并附言，意见原文送回主代理重新规划），批准后按 <strong>depends_on 依赖调度</strong>并行执行（上游没出报告就不启动下游；0.13 的并发 4、瞬时错误重试、墙钟、停止按钮全部沿用），任务间要写的文件重叠在卡上 标黄并在汇总里点破。执行完带<strong>复盘指令</strong>：全部达标就总结交付，有缺口可 再补一轮——轮数封顶 <code>swarm_max_rounds</code>（默认 2，超限后指令改为”直接 总结交付”）。CLI 同语义：<code>/swarm &lt;目标&gt;</code>。<code>delegate_task</code> 保持不动 （无依赖的单跳委派继续用它）。任务板文件落门目录（<code>&lt;id&gt;.board.json</code>） 供审计。</li>
+<li>
+<strong>中继与杂项</strong>：中继新增 <code>insert</code> 动词（多条插话以控制字节 0x02 分隔 追加，单条上限约 400 字）；轮次结束 flush 会把当前中继 URL 重发前端 （探针重启换端口后，“停止本轮”按钮不再指向死端口）；面板启动 5 秒后台 预热中继（首次点击停止时通道已就绪）；清空对话/新一轮用户消息都会清 打断位与未消费插话，不会串轮。</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.13.0" id="dairh-0130">daiRH 0.13.0<a class="anchor" aria-label="anchor" href="#dairh-0130"></a></h2>
 <ul><li>

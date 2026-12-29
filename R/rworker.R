@@ -132,6 +132,10 @@
   if (identical(res$status, "crash")) {
     return(paste0("FAIL: \u5B50\u8FDB\u7A0B\u5F02\u5E38\uFF1A", .dai_clip(res$message, 4000)))
   }
+  if (identical(res$status, "interrupt")) {
+    return(paste0("FAIL: ", res$message,
+      "\n\uFF08\u4E3B\u8F6E\u5DF2\u88AB\u7528\u6237\u505C\u6B62\uFF1A\u8BF7\u7ACB\u5373\u603B\u7ED3\u5F53\u524D\u8FDB\u5C55\u5E76\u6536\u5C3E\uFF0C\u4E0D\u8981\u518D\u8C03\u7528\u5DE5\u5177\u3002\uFF09"))
+  }
   parts <- "OK: \u4EE3\u7801\u6267\u884C\u5B8C\u6210\u3002"
   if (persistent) {
     parts <- c(parts, sprintf(
@@ -400,7 +404,8 @@
 }
 
 # \u63D0\u4EA4\u4E00\u6BB5\u4EE3\u7801\u5E76\u7B49\u7ED3\u679C\u3002\u8FD4\u56DE .dairh_r_eval \u7684\u7ED3\u6784\uFF08n_objects/n_calls \u7531 worker \u8865\uFF09\u3002
-.dairh_rsess_run <- function(dir, code, timeout, reset = FALSE) {
+.dairh_rsess_run <- function(dir, code, timeout, reset = FALSE,
+                             cancel_file = NULL) {
   if (reset) .dairh_rsess_kill(dir)
   if (!isTRUE(.dairh_rsess_ensure(dir))) {
     return(list(status = "crash",
@@ -428,6 +433,13 @@
       .dairh_rsess_kill(dir)
       return(list(status = "timeout", message = sprintf(
         "\u4EE3\u7801\u6267\u884C\u8D85\u8FC7 %s \u79D2\u88AB\u7EC8\u6B62\uFF0C\u5E38\u9A7B R \u4F1A\u8BDD\u5DF2\u91CD\u7F6E", timeout)))
+    }
+    # 0.14 \u4E3B\u8F6E\u505C\u6B62\u7A7F\u900F\u957F\u6267\u884C\uFF1A\u653E\u5F03\u7B49\u5F85\u5E76\u91CD\u7F6E\u4F1A\u8BDD\uFF1B\u53D6\u6D88\u6587\u4EF6\u4E0D\u5728\u6B64\u6D88\u8D39\uFF0C
+    # \u7559\u7ED9\u7EDF\u4E00\u7684 mark\uFF08\u7F6E\u6253\u65AD\u4F4D + trace\uFF09\uFF0C\u672C\u6B65\u7ED3\u679C\u4EE5 interrupt \u6536\u8D26\u3002
+    if (!is.null(cancel_file) && file.exists(cancel_file)) {
+      .dairh_rsess_kill(dir)
+      return(list(status = "interrupt",
+        message = "\u7528\u6237\u5DF2\u505C\u6B62\u672C\u8F6E\uFF1A\u4EE3\u7801\u6267\u884C\u88AB\u7EC8\u6B62\uFF0C\u5E38\u9A7B R \u4F1A\u8BDD\u5DF2\u91CD\u7F6E"))
     }
     if (!.dairh_rsess_alive(dir)) {
       Sys.sleep(0.2)
@@ -462,9 +474,15 @@
     NULL
   }
   res <- if (persistent) {
-    .dairh_rsess_run(dir, code, to, reset = reset)
+    .dairh_rsess_run(dir, code, to, reset = reset,
+      cancel_file = .dairh_main_cancel_file(state))
   } else {
     .dairh_run_r_once(code, to)
+  }
+  # 0.14 \u5E38\u9A7B\u4F1A\u8BDD\u88AB\u4E3B\u8F6E\u505C\u6B62\u6536\u624B\uFF1A\u5728\u8FD9\u91CC\u7EDF\u4E00\u7F6E\u6253\u65AD\u4F4D\uFF08\u4E00\u6B21\u6027\u8DEF\u5F84\u963B\u585E\u4E0D\u53EF
+  # \u6253\u65AD\uFF0C\u5176\u53D6\u6D88\u6587\u4EF6\u4ECD\u7531\u4E0B\u4E00\u8DF3\u68C0\u67E5\u70B9\u515C\u5E95\uFF09
+  if (identical(res$status, "interrupt")) {
+    .dairh_main_interrupt_mark(state, source = "relay")
   }
   .dairh_r_format(res, persistent = persistent, reset = reset)
 }

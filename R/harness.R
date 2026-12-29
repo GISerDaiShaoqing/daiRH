@@ -12,7 +12,7 @@
   c(
     "read_file", "list_files", "create_file", "edit_file", "delete_file",
     "run_r_code", "get_r_help", "workspace_summary", "get_editor_context",
-    "show_plot", "show_html", "read_skill", "delegate_task"
+    "show_plot", "show_html", "read_skill", "delegate_task", "swarm"
   )
 }
 
@@ -442,20 +442,157 @@ dairh_rewrite_args <- function(args) {
   )
   if (is.na(un)) return(invisible(FALSE))
   new_turn <- !is.na(state$last_user_n) && un > state$last_user_n
-  if (new_turn && state$n_calls > 0L) {
-    state$n_calls <- 0L
-    .dairh_trace_write(state, list(
-      ts = format(Sys.time(), "%Y-%m-%d %H:%M:%OS3"),
-      pid = Sys.getpid(),
-      type = "turn_reset",
-      user_turns = un
-    ))
+  if (new_turn) {
+    # 0.14 \u65B0\u4E00\u8F6E\u7528\u6237\u6D88\u606F\uFF1A\u6E05\u4E0A\u4E00\u8F6E\u7684\u6253\u65AD\u4F4D\u4E0E\u672A\u6D88\u8D39\u63D2\u8BDD\uFF0C\u9632\u6B62\u4E32\u8F6E\uFF1B\u540C\u65F6\u628A
+    # \u6B8B\u7559\u7684\u505C\u6B62\u6807\u8BB0\u6587\u4EF6\u4F5C\u5E9F\uFF08\u6267\u884C\u4E2D\u70B9\u505C\u6B62\u3001\u4F46\u8BE5\u8F6E\u6CA1\u6709\u6D88\u8D39\u673A\u4F1A\u7684\u6807\u8BB0\u2014\u2014
+    # \u4E00\u6B21\u6027 run_r_code \u8DEF\u5F84\u963B\u585E\u4E0D\u67E5\u3001\u7EAF\u6587\u672C\u8F6E\u65E0\u68C0\u67E5\u70B9\u2014\u2014\u5426\u5219\u4E0B\u4E00\u8F6E\u7B2C\u4E00\u4E2A
+    # \u5DE5\u5177\u4F1A\u88AB\u8FC7\u65F6\u6807\u8BB0\u62E6\u6389\uFF0C\u5B9E\u6D4B\u8FDE\u73AF\u62E6\u622A\uFF09\u3002
+    state$interrupted <- FALSE
+    state$interject <- NULL
+    cf <- .dairh_main_cancel_file(state)
+    if (!is.null(cf) && file.exists(cf)) unlink(cf, force = TRUE)
+    if (state$n_calls > 0L) {
+      state$n_calls <- 0L
+      .dairh_trace_write(state, list(
+        ts = format(Sys.time(), "%Y-%m-%d %H:%M:%OS3"),
+        pid = Sys.getpid(),
+        type = "turn_reset",
+        user_turns = un
+      ))
+    }
   }
   state$last_user_n <- un
   invisible(new_turn)
 }
 
 # \u5DE5\u5177\u8C03\u7528\u7684\u7EDF\u4E00\u901A\u9053\uFF1A\u9884\u7B97\u2192 pre \u94A9\u5B50\u2192 \u6267\u884C\u2192 post \u94A9\u5B50\u2192 trace
+# \u6253\u65AD\u6536\u5C3E\u6587\u672C\uFF1A\u786C\u9884\u7B97 veto \u7684\u540C\u5F62\u6A21\u677F\uFF08\u62D2\u7EDD\u6267\u884C + \u6307\u793A\u603B\u7ED3\u6536\u5C3E\uFF09
+.dairh_interrupt_veto_text <- function() {
+  paste0(
+    "FAIL: \uFF08\u7528\u6237\u5DF2\u505C\u6B62\u672C\u8F6E\uFF09\u672C\u6B21\u53CA\u540E\u7EED\u5DE5\u5177\u8C03\u7528\u5DF2\u88AB\u7528\u6237\u505C\u6B62\u3002",
+    "\u8BF7\u7ACB\u5373\u57FA\u4E8E\u5DF2\u83B7\u5F97\u7684\u4FE1\u606F\u603B\u7ED3\u9636\u6BB5\u6210\u679C\u5E76\u56DE\u7B54\u7528\u6237\uFF1B\u4E0D\u8981\u7EE7\u7EED\u8C03\u7528\u4EFB\u4F55\u5DE5\u5177\u3002",
+    "\u82E5\u786E\u6709\u672A\u5B8C\u6210\u4E8B\u9879\uFF0C\u8BF4\u660E\u5269\u4F59\u6B65\u9AA4\uFF0C\u7528\u6237\u65B0\u4E00\u8F6E\u6D88\u606F\u4F1A\u7EE7\u7EED\u3002"
+  )
+}
+
+# \u7F6E\u6253\u65AD\u4F4D\u5E76\u8BB0 trace\uFF08\u5DE5\u5177\u5165\u53E3\u68C0\u67E5\u70B9\u4E0E\u7B49\u5F85\u73AF\u7279\u5224\u5171\u7528\u4E00\u4EFD\uFF09
+# 0.14 \u8F6E\u6B21\u7ED3\u675F flush\uFF1A\u8BFB main.insert\uFF08\u542B state$interject \u6B8B\u7559\u2014\u2014Content \u7C7B
+# \u5DE5\u5177\u7ED3\u679C\u5F53\u65F6\u62FC\u4E0D\u4E86\u9644\u8A00\uFF09\uFF0C\u8FD4\u56DE\u8981\u9001\u5165\u7684\u7B2C\u4E00\u6761\u6D88\u606F\uFF1B\u5269\u4F59\u5199\u56DE\u6587\u4EF6\u7531\u4E0B\u6B21
+# idle \u7EE7\u7EED\u9001\u3002\u65E0\u6D88\u606F\u8FD4\u56DE NULL\u3002app_shiny \u7684 status\u2192idle observer \u8C03\u5B83\u3002
+.dairh_flush_insert_file <- function(gate_dir, state) {
+  if (is.null(gate_dir) || !isTRUE(nzchar(gate_dir))) return(NULL)
+  ins <- file.path(gate_dir, "main.insert")
+  raw <- if (file.exists(ins))
+    tryCatch(readBin(ins, "raw", n = 1e6), error = function(e) raw(0)) else raw(0)
+  if (length(raw)) unlink(ins, force = TRUE)
+  parts <- character(0)
+  if (length(raw)) {
+    s <- rawToChar(raw)
+    Encoding(s) <- "UTF-8"
+    parts <- strsplit(s, "\u0002", fixed = TRUE)[[1]]
+    parts <- parts[nzchar(trimws(parts))]
+  }
+  if (is.environment(state) && !is.null(state$interject)) {
+    parts <- c(state$interject, parts)
+    state$interject <- NULL
+  }
+  if (!length(parts)) return(NULL)
+  rest <- parts[-1L]
+  if (length(rest)) {
+    tf <- paste0(ins, ".tmp")
+    ok <- tryCatch({
+      con <- file(tf, open = "wb")
+      writeBin(charToRaw(enc2utf8(paste(rest, collapse = "\u0002"))), con)
+      close(con)
+      TRUE
+    }, error = function(e) FALSE)
+    if (ok && !isTRUE(file.rename(tf, ins))) unlink(tf, force = TRUE)
+  }
+  parts[[1L]]
+}
+
+# \u4E3B\u8F6E\u53D6\u6D88\u6807\u8BB0\u6587\u4EF6\u8DEF\u5F84\uFF08\u4E3B\u4EE3\u7406\u4E14\u95E8\u76EE\u5F55\u53EF\u7528\u65F6\u975E NULL\uFF1B\u957F\u6267\u884C\u8F6E\u8BE2\u4E5F\u7528\u5B83
+# \u63D0\u524D\u6536\u624B\uFF09
+.dairh_main_cancel_file <- function(state) {
+  if (is.null(state) ||
+      (!is.null(state$tag) && !identical(state$tag, "main"))) return(NULL)
+  gd <- state$gate_dir
+  if (is.null(gd) && !is.null(state$gate)) gd <- state$gate$dir
+  if (is.null(gd) || !isTRUE(nzchar(gd))) NULL
+  else file.path(gd, "main.cancel")
+}
+
+.dairh_main_interrupt_mark <- function(state, source = "relay") {
+  if (is.null(state)) return(invisible(FALSE))
+  cf <- .dairh_main_cancel_file(state)
+  if (!is.null(cf)) unlink(cf, force = TRUE)
+  state$interrupted <- TRUE
+  .dairh_trace_write(state, list(
+    ts = format(Sys.time(), "%Y-%m-%d %H:%M:%OS3"),
+    pid = Sys.getpid(),
+    agent = state$tag %||% "main",
+    type = "interrupt",
+    source = source
+  ))
+  invisible(TRUE)
+}
+
+# ---- \u4E3B\u8F6E\u6253\u65AD/\u63D2\u8BDD\u68C0\u67E5\u70B9\uFF080.14\uFF09------------------------------------------
+# busy \u671F\u95F4 shiny \u8F93\u5165\u51BB\u7ED3\uFF0C\u7528\u6237\u6D88\u606F\u7ECF\u4E2D\u7EE7\u843D\u5728 <gate_dir>/main.cancel \u4E0E
+# main.insert\uFF08\u4E2D\u7EE7 decide \u52A8\u8BCD cancel/insert\uFF0C\u591A\u6761\u63D2\u8BDD\u4EE5 \u0002 \u5206\u9694\uFF09\u3002
+# \u6BCF\u4E2A\u5DE5\u5177\u8C03\u7528\u5165\u53E3\u626B\u4E00\u6B21\uFF08\u4E00\u6B21 file.exists\uFF0C\u96F6\u6210\u672C\uFF09\uFF1B\u4EC5\u4E3B\u4EE3\u7406\u68C0\u67E5\uFF08\u5B50\u4EE3\u7406
+# \u7684\u7EC8\u6B62\u662F\u8FDB\u7A0B\u7EA7\u56DE\u6536\uFF0C0.13 \u5DF2\u6709\uFF1BCLI \u65E0 gate_dir \u81EA\u7136\u8DF3\u8FC7\uFF0C\u6253\u65AD\u8D70
+# readline Ctrl+C\uFF09\u3002\u547D\u4E2D\u53D6\u6D88 \u2192 \u7F6E state$interrupted \u5E76\u8FD4\u56DE TRUE\uFF0C\u540E\u7EED
+# \u5DE5\u5177\u8C03\u7528\u5168\u90E8\u8D70 veto \u77ED\u8DEF\uFF08\u4E0E\u786C\u9884\u7B97\u540C\u5F62\u7684"\u62D2\u7EDD\u6267\u884C+\u6307\u793A\u6536\u5C3E"\u6A21\u677F\uFF09\uFF1B
+# \u547D\u4E2D\u63D2\u8BDD \u2192 \u6587\u672C\u5B58 state$interject\uFF0C\u7531\u7ED3\u679C\u7EC4\u88C5\u5904\u62FC\u9644\u8A00\u3002
+.dairh_main_interrupt_check <- function(state) {
+  if (is.null(state)) return(FALSE)
+  if (!is.null(state$tag) && !identical(state$tag, "main")) return(FALSE)
+  gd <- state$gate_dir
+  if (is.null(gd) && !is.null(state$gate)) gd <- state$gate$dir
+  if (is.null(gd) || !isTRUE(nzchar(gd))) return(FALSE)
+  hit <- isTRUE(state$interrupted)
+  cf <- file.path(gd, "main.cancel")
+  if (!hit && file.exists(cf)) {
+    unlink(cf, force = TRUE)
+    .dairh_main_interrupt_mark(state)
+    hit <- TRUE
+  }
+  inf <- file.path(gd, "main.insert")
+  if (file.exists(inf)) {
+    raw <- tryCatch(readBin(inf, "raw", n = 1e6), error = function(e) raw(0))
+    unlink(inf, force = TRUE)
+    if (length(raw)) {
+      txt <- rawToChar(raw)
+      Encoding(txt) <- "UTF-8"
+      parts <- strsplit(txt, "\u0002", fixed = TRUE)[[1]]
+      parts <- parts[nzchar(trimws(parts))]
+      if (length(parts)) {
+        state$interject <- c(state$interject, parts)
+        # 0.14 \u63D2\u8BDD\u88AB\u68C0\u67E5\u70B9\u6D88\u8D39\u65F6\u540C\u6B65\u64A4\u6389"\u5DF2\u6392\u961F/\u63D2\u8BDD"\u6C14\u6CE1\uFF08\u8F6E\u672B flush \u624D
+        # \u64A4\u4F1A\u6B8B\u7559\u2014\u2014\u5B9E\u6D4B\uFF1A\u8F6E\u5185\u63D2\u8BDD\u7684\u6C14\u6CE1\u4E00\u76F4\u6302\u5230\u4E0B\u4E00\u8F6E\uFF09\u3002\u8F6E\u5185\u4E5F\u80FD\u53D1\u6D88\u606F\uFF1A
+        # websocket \u5199\u7531 httpuv \u540E\u53F0\u7EBF\u7A0B\u81EA\u884C\u5237\uFF08\u8FDB\u5EA6\u5361\u540C\u6B3E\uFF09\u3002
+        ui0 <- .dairh_gate_ui_for(gd)
+        if (!is.null(ui0) && !is.null(ui0$session)) {
+          tryCatch(
+            ui0$session$sendCustomMessage("dairh-queued-clear", list()),
+            error = function(e) NULL
+          )
+        }
+        .dairh_trace_write(state, list(
+          ts = format(Sys.time(), "%Y-%m-%d %H:%M:%OS3"),
+          pid = Sys.getpid(),
+          agent = state$tag %||% "main",
+          type = "interject",
+          n = length(parts),
+          n_char = sum(nchar(parts, type = "bytes"))
+        ))
+      }
+    }
+  }
+  hit
+}
+
 .dairh_tool_invoke <- function(name, fn, args, state) {
   t0 <- Sys.time()
   .dairh_budget_turn_reset(state)
@@ -473,9 +610,14 @@ dairh_rewrite_args <- function(args) {
   }
 
   veto <- NA_character_
-  gate_dec <- NULL # \u6279\u51C6\u95E8\u51B3\u5B9A\uFF08\u4EC5\u5B9E\u9645\u95EE\u8FC7\u624D\u8BB0 trace\uFF09
-  gate_note <- NULL # \u6279\u51C6\u5361\u8F93\u5165\u6846\u7684\u9644\u8A00\uFF08\u53EF\u9009\uFF0C0.10\uFF09
-  if (over) {
+  gate_dec <- NULL # \u6279\u51c6\u95e8\u51b3\u5b9a\uff08\u4ec5\u5b9e\u9645\u95ee\u8fc7\u624d\u8bb0 trace\uff09
+  gate_note <- NULL # \u6279\u51c6\u5361\u8f93\u5165\u6846\u7684\u9644\u8a00\uff08\u53ef\u9009\uff0c0.10\uff09
+  # 0.14 \u4E3B\u8F6E\u6253\u65AD/\u63D2\u8BDD\u68C0\u67E5\u70B9\uFF1A\u6BCF\u4E2A\u5DE5\u5177\u5165\u53E3\u4E00\u6B21\uFF1B\u547D\u4E2D\u53D6\u6D88 \u2192 veto \u77ED\u8DEF\u6536\u5C3E
+  .dairh_main_interrupt_check(state)
+  if (isTRUE(state$interrupted)) {
+    veto <- "interrupt"
+    result <- .dairh_interrupt_veto_text()
+  } else if (over) {
     veto <- "budget"
     result <- paste0(
       "FAIL: \uFF08\u786C\u9884\u7B97\uFF09\u672C\u8F6E\u5DE5\u5177\u8C03\u7528\u5DF2\u8FBE\u786C\u4E0A\u9650 ",
@@ -518,7 +660,18 @@ dairh_rewrite_args <- function(args) {
       # 0.10 \u6279\u51C6\u95E8\uFF1A\u9884\u94A9\u5B50\uFF08\u53EF\u62E6\u622A/\u6539\u5199\u53C2\u6570\uFF09\u4E4B\u540E\u3001\u6267\u884C\u4E4B\u524D\u6302\u95F8\u2014\u2014
       # \u6279\u51C6\u5361\u5C55\u793A\u7684\u662F\u6539\u5199\u540E\u7684\u6700\u7EC8\u53C2\u6570\uFF1B\u62D2\u7EDD/\u8D85\u65F6\u8D70 FAIL \u8BED\u4E49\u3002
       gate_dec <- .dairh_gate_ask(name, args, state)
-      gate_note <- attr(gate_dec, "note") # \u5361\u7247\u8F93\u5165\u6846\u7684\u9644\u8A00\uFF08\u53EF\u9009\uFF09
+      if (isTRUE(attr(gate_dec, "main_interrupted"))) {
+        # 0.14 \u4E3B\u8F6E\u6253\u65AD\u7A7F\u900F\u7B49\u5F85\u73AF\uFF1A\u7B49\u6279\u51C6\u671F\u95F4\u70B9\u4E86"\u505C\u6B62" \u2192 \u7ACB\u5373\u4E2D\u6B62\u672C\u6B21
+        # \u8C03\u7528\u5E76\u7F6E\u6253\u65AD\u4F4D\uFF08trace \u5728 mark \u91CC\uFF09\uFF0C\u540E\u7EED\u5DE5\u5177\u8C03\u7528\u5168\u90E8\u8D70 veto \u77ED\u8DEF\uFF1B
+        # \u6279\u51C6\u9644\u8A00\u8BED\u4E49\u5728\u6B64\u4E0D\u9002\u7528\uFF08\u672C\u8F6E\u90FD\u8981\u6536\u5C3E\u4E86\uFF09\u3002
+        .dairh_main_interrupt_mark(state, source = "relay")
+        gate_dec <- NULL
+        gate_note <- NULL
+        veto <- "interrupt"
+        result <- .dairh_interrupt_veto_text()
+      } else {
+        gate_note <- attr(gate_dec, "note") # \u5361\u7247\u8F93\u5165\u6846\u7684\u9644\u8A00\uFF08\u53EF\u9009\uFF09
+      }
       gate_dec <- as.character(gate_dec) # \u5265\u6389 attr \uFF08identical \u8FDE\u5C5E\u6027\u4E00\u8D77\u6BD4\uFF0C\u4E0D\u5265\u4F1A\u8BEF\u5224 deny\uFF09
       if (!identical(gate_dec, "allow") && !identical(gate_dec, "none")) {
         veto <- paste0("gate:", gate_dec)
@@ -561,6 +714,13 @@ dairh_rewrite_args <- function(args) {
         result <- paste0("\uFF08\u7528\u6237\u9644\u8A00\uFF09", gate_note, "\n\n", result)
       }
     }
+  }
+
+  # 0.14 \u63D2\u8BDD\u9644\u8A00\uFF1A\u4E0E\u6279\u51C6\u9644\u8A00\u540C\u5F62\uFF08\u6587\u672C\u7ED3\u679C\uFF1BContent \u7ED3\u679C\u7559\u7ED9\u4E0B\u4E00\u8DF3\uFF09
+  if (is.character(result) && !is.null(state$interject)) {
+    result <- paste0("\uFF08\u7528\u6237\u63D2\u8BDD\uFF09", paste(state$interject, collapse = "\n"),
+      "\n\n", result)
+    state$interject <- NULL
   }
 
   ok <- if (is.character(result)) !startsWith(result, "FAIL") else TRUE

@@ -88,6 +88,17 @@
       <strong>Stop</strong> button, retries transient failures once with automatic back-off,
       and runs four tasks at a time by default; the delegation wall clock, which had never
       fired since its introduction, now works.
+      Since 0.14, you can <strong>talk back while the agent works</strong>: press Enter during
+      a busy turn and the message rides the decision relay to the next tool boundary
+      (surfaced as a user note inside the tool result), or queues up and is sent
+      automatically when the turn ends. A <strong>Stop this turn</strong> button brakes the
+      tool phase (long-running code also tears down the persistent session), and Esc
+      interrupts the streaming phase natively. And <code>/swarm</code> turns one goal into a
+      <strong>task board</strong> — the model plans tasks with dependencies and file
+      ownership, you confirm or annotate the board on an inline card, execution fans out by
+      dependency order with the same concurrency/back-off/stop infrastructure, and a
+      bounded <strong>review round</strong> lets the model fill gaps before wrapping up
+      (<code>swarm_max_rounds</code>, default 2).
       Chinese speaker? The
       <a href="../">main documentation is in Chinese</a>.
     </p>

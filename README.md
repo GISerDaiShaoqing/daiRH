@@ -142,6 +142,7 @@ file.path(tools::R_user_dir("daiRH", "config"), "config.json")
 | `allow_subagent` | 是否注册 `delegate_task` 子代理委派工具（默认开；深度锁 1 层） |
 | `subagent_max_steps` | 子代理单轮硬步数（默认 8） |
 | `delegate_concurrency` / `delegate_wall_s` | 并行委派（0.11）：并发槽位（默认 4，本地模型吞吐会被并发摊薄）与单次 fan-out 墙钟上限（默认 600 秒，超时杀掉剩余子代理、按 failed 收账） |
+| `swarm_max_rounds` | 蜂群复盘轮上限（0.14，默认 2）：`/swarm` 执行完允许模型再补一轮的次数，超限后汇总直接总结交付；保存后即时生效 |
 | `run_r_session` | `run_r_code` 的 R 会话（0.13）：`sub`（默认，仅子代理常驻）/ `on`（主代理也常驻）/ `off`（每段代码新进程，0.12 及以前的行为）。常驻时对象与已加载的包跨调用保留，不必每段重写 `library()`；工具参数 `reset = TRUE` 取干净会话；worker 空闲 10 分钟自动退出 |
 | `image_results` | 图片进对话（0.11，默认开）：关 = 纯文本模型模式——show_plot 只回文本（给出文件路径），图片不进对话/存档；历史会话不做启动剥离（界面显示保留，模型侧可用手动工具清理）；保存后即时生效 |
 | `delegate_model` | 子代理用模型（0.7）：留空 = 主模型；填轻量模型省额度（usage 日志 model 字段自动跟随） |
@@ -153,7 +154,8 @@ file.path(tools::R_user_dir("daiRH", "config"), "config.json")
 
 保存设置时，**工具与提示词类**字段当场换到运行中的会话上，不用重开面板（0.12）：
 `image_results`、`allow_edit` / `allow_run`、`restrict_paths`、`allow_subagent` /
-`subagent_max_steps`、`max_steps`、`review`、`run_r_session`、`system_prompt_extra`、`project_brief`。
+`subagent_max_steps`、`max_steps`、`review`、`run_r_session`、`swarm_max_rounds`、
+`system_prompt_extra`、`project_brief`。
 模型、网关、思考强度、批准门、起标题/压缩用的模型等仍需重开面板；会话正在回复时
 保存，全部设置都等重开面板后生效。
 
@@ -258,6 +260,18 @@ dairh_add_hook("pre_tool", function(name, args) {
 自动跟随，省了多少对账即知）。0.10 起子代理还能走**另一家网关**：
 `delegate_base_url` + `delegate_api_key_env`（+可选 `delegate_provider`）——
 主模型吃套餐、跑腿活甩便宜端点，各花各的账。
+
+0.14 起还有**蜂群模式**：聊天里发 `/swarm <总目标>`（CLI 同名命令）或让模型调
+`swarm` 工具——主代理调研后产出**任务板**（每任务 name / 目标 / 要写的文件 /
+depends_on / 验收标准），先弹**任务板确认卡**给你过目（可取消并附言，意见原文
+送回重新规划），批准后按依赖顺序并行执行（上游没出报告不启动下游；要写的文件
+重叠会在卡上标黄警示），执行完带**复盘指令**：有缺口可再补一轮，轮数封顶
+`swarm_max_rounds`（默认 2）。
+
+执行期间你还能**插话 / 排队 / 停止**：Agent 干活时在输入框回车，消息经中继
+当场送进下一个工具边界（以"用户插话"拼进工具结果），没赶上的在本轮结束自动
+作为新消息送入；聊天流下方"⏹ 停止本轮"按钮刹住工具段（当前工具执行完即收尾，
+长代码执行会连常驻会话一起重置），模型流式响应段按 **Esc** 即时打断。
 
 ### 变更前批准门（0.10）
 

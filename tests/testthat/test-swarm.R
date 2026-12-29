@@ -635,3 +635,248 @@ test_that("transient child failure is retried once and the swarm still succeeds"
   expect_true(grepl("\"stopped\":\"\"", tr, fixed = TRUE))
 })
 
+# ---- 0.14 /swarm task board -----------------------------------------------------
+
+.board_state <- function(gate_dir = NULL) {
+  cfg <- dairh_config_default()
+  st <- .dairh_new_state(cfg)
+  st$tag <- "main"
+  st$trace <- FALSE
+  st$panel_session <- FALSE
+  if (!is.null(gate_dir)) {
+    st$panel_session <- TRUE
+    st$gate_dir <- gate_dir
+  }
+  st
+}
+
+# a helper child plays the user at the board confirmation: it waits for the
+# <id>.board.json the confirm loop drops, then writes the decision (plus an
+# optional note) exactly the way the relay would
+.board_drop_decision <- function(gd, what, note = "") {
+  callr::r_bg(func = function(gd, what, note) {
+    id <- NULL
+    for (i in 1:300) {
+      fs <- list.files(gd, pattern = "\\.board\\.json$")
+      if (length(fs)) {
+        id <- sub("\\.board\\.json$", "", fs[[1]])
+        break
+      }
+      Sys.sleep(0.1)
+    }
+    if (is.null(id)) return("no-board")
+    con <- file(file.path(gd, paste0(id, ".decision")), open = "wb")
+    writeBin(charToRaw(what), con)
+    close(con)
+    if (nzchar(note)) {
+      con2 <- file(file.path(gd, paste0(id, ".note")), open = "wb")
+      writeBin(charToRaw(enc2utf8(note)), con2)
+      close(con2)
+    }
+    "ok"
+  }, args = list(gd = gd, what = what, note = note))
+}
+
+test_that("swarm board normalize/check/overlap behave", {
+  b <- .dairh_swarm_board_normalize(list(
+    list(objective = "a", files = "x.R", depends_on = "t2"),
+    list(name = "t2", objective = "b", files = c("x.R", "y.R")),
+    list(objective = "c", depends_on = "missing")
+  ))
+  expect_length(b, 3L)
+  expect_identical(b[[1]]$name, "t1")
+  expect_identical(b[[1]]$depends_on, "t2")
+  expect_identical(b[[1]]$files, "x.R")
+  chk <- .dairh_swarm_board_check(b)
+  expect_match(chk$error, "missing", fixed = TRUE)
+  # a name that depends on itself never sorts -> cycle
+  b2 <- .dairh_swarm_board_normalize(list(
+    list(name = "t2", objective = "a", depends_on = "t2")))
+  expect_match(.dairh_swarm_board_check(b2)$error,
+    "\u73af", fixed = TRUE)
+  b3 <- .dairh_swarm_board_normalize(list(
+    list(name = "x", objective = "a"), list(name = "x", objective = "b")))
+  expect_match(.dairh_swarm_board_check(b3)$error,
+    "\u91cd\u590d", fixed = TRUE)
+  ok <- .dairh_swarm_board_normalize(list(
+    list(name = "A", objective = "a"),
+    list(name = "B", objective = "b", depends_on = "A")))
+  chko <- .dairh_swarm_board_check(ok)
+  expect_null(chko$error)
+  expect_identical(chko$deps[[2]], 1L)
+  # comma-joined strings normalize into vectors; objective-less items drop
+  b4 <- .dairh_swarm_board_normalize(list(
+    list(objective = "a", files = "p,q", depends_on = "x, y"),
+    list(objective = "")))
+  expect_length(b4, 1L)
+  expect_identical(b4[[1]]$files, c("p", "q"))
+  expect_identical(b4[[1]]$depends_on, c("x", "y"))
+  ov <- .dairh_swarm_files_overlap(.dairh_swarm_board_normalize(list(
+    list(objective = "a", files = "same.R"),
+    list(objective = "b", files = c("same.R", "other.R")))))
+  expect_length(ov, 1L)
+  expect_true(grepl("same.R", ov, fixed = TRUE))
+  # 0.14 regression (root cause of "three duplicated cards"): board_card_html
+  # must return a LENGTH-ONE string \u2014 paste0 over the rows vector without
+  # collapse recycled one full card per task, all sharing the same
+  # data-gate-id, and jsonlite serialized {"html": [...]} as an array
+  b1 <- .dairh_swarm_board_normalize(list(list(name = "A", objective = "x")))
+  h1 <- .dairh_board_card_html("bt1", "goal", b1)
+  expect_length(h1, 1L)
+  expect_identical(sum(gregexpr("data-gate-id", h1, fixed = TRUE)[[1]] > 0), 1L)
+  b3 <- .dairh_swarm_board_normalize(list(
+    list(name = "A", objective = "x"),
+    list(name = "B", objective = "y", depends_on = "A"),
+    list(name = "C", objective = "z", depends_on = "B")))
+  h3 <- .dairh_board_card_html("bt3", "goal", b3)
+  expect_length(h3, 1L)
+  expect_identical(
+    length(gregexpr("data-gate-id='bt3'", h3, fixed = TRUE)[[1]]), 1L)
+  expect_true(grepl("A", h3, fixed = TRUE) && grepl("B", h3, fixed = TRUE) &&
+    grepl("C", h3, fixed = TRUE))
+  expect_true(is.character(
+    jsonlite::toJSON(list(html = h3), auto_unbox = TRUE)))
+  expect_false(grepl("\\[\\{", jsonlite::toJSON(list(html = h3),
+    auto_unbox = TRUE), perl = TRUE))
+  # 0.14 deparse residue (three real-world rounds): args collapsed into a
+  # data.frame turn a whole vector into ONE deparsed string; the flattener
+  # must recover atomic names so the checker sees legal references again
+  b5 <- .dairh_swarm_board_normalize(list(
+    list(name = "sum_csv", objective = "a", depends_on = "character(0)"),
+    list(name = "box", objective = "b", depends_on = "sum_csv"),
+    list(name = "readme", objective = "c",
+      depends_on = "c(\"sum_csv\", \"box\")",
+      files = "c(\"r1.csv\", \"r2.md\")")))
+  expect_identical(b5[[1]]$depends_on, character(0))
+  expect_identical(b5[[2]]$depends_on, "sum_csv")
+  expect_identical(b5[[3]]$depends_on, c("sum_csv", "box"))
+  expect_identical(b5[[3]]$files, c("r1.csv", "r2.md"))
+  chkb5 <- .dairh_swarm_board_check(b5)
+  expect_null(chkb5$error)
+  expect_identical(chkb5$deps[[3]], c(1L, 2L))
+  # the checker alone must also survive a raw board with deparsed deps
+  raw_board <- list(
+    list(name = "a", objective = "x", depends_on = "character(0)"),
+    list(name = "b", objective = "y", depends_on = "c(\"a\")"))
+  chkraw <- .dairh_swarm_board_check(raw_board)
+  expect_null(chkraw$error)
+})
+
+test_that("swarm tool validates the board before any side effect", {
+  out1 <- .dairh_swarm_run("goal", list(), dairh_config_default(), .board_state())
+  expect_true(startsWith(out1, "FAIL: "))
+  out2 <- .dairh_swarm_run("goal",
+    list(list(name = "t2", objective = "a", depends_on = "t2")),
+    dairh_config_default(), .board_state())
+  expect_true(grepl("\u73af", out2, fixed = TRUE))
+  out3 <- .dairh_swarm_run("goal",
+    list(list(name = "x", objective = "a"), list(name = "x", objective = "b")),
+    dairh_config_default(), .board_state())
+  expect_true(grepl("\u91cd\u590d", out3, fixed = TRUE))
+  out4 <- .dairh_swarm_run("goal",
+    list(list(objective = "a", depends_on = "ghost")),
+    dairh_config_default(), .board_state())
+  expect_true(grepl("ghost", out4, fixed = TRUE))
+})
+
+test_that("swarm tool executes after a helper-dropped board approval", {
+  skip_if_not_installed("callr")
+  m <- .swarm_mock("ok")
+  on.exit(.swarm_kill_mock(m), add = TRUE)
+  cfg <- .swarm_cfg(m$url, wall = 60)
+  ss <- .swarm_state(cfg, with_gate_dir = TRUE)
+  gd <- ss$state$gate_dir
+  on.exit(unlink(c(ss$handoff, ss$state$changes_file, gd), recursive = TRUE,
+    force = TRUE), add = TRUE)
+  h1 <- .board_drop_decision(gd, "allow")
+  on.exit(tryCatch(h1$kill(), error = function(e) NULL), add = TRUE)
+  board <- list(
+    list(name = "A", objective = "task a"),
+    list(name = "B", objective = "task b", depends_on = "A"))
+  out <- .dairh_swarm_run("build a thing", board, cfg, ss$state)
+  expect_true(startsWith(out, "OK: "))
+  expect_true(grepl("\u590d\u76d8", out, fixed = TRUE))
+  expect_true(grepl("\u5269\u4f59\u590d\u76d8\u8f6e\u6570 1", out, fixed = TRUE))
+  expect_identical(as.integer(ss$state$swarm_rounds), 1L)
+  tryCatch(h1$kill(), error = function(e) NULL)
+  # same session, second swarm -> the round cap flips the closing script
+  h2 <- .board_drop_decision(gd, "allow")
+  on.exit(tryCatch(h2$kill(), error = function(e) NULL), add = TRUE)
+  out2 <- .dairh_swarm_run("build a thing", board, cfg, ss$state)
+  expect_true(grepl("\u5df2\u8fbe\u590d\u76d8\u8f6e\u6570\u4e0a\u9650", out2, fixed = TRUE))
+})
+
+test_that("a denied board returns the user's note to the model", {
+  skip_if_not_installed("callr")
+  gd <- tempfile(pattern = "daiRH-board-deny-")
+  dir.create(gd, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(gd, recursive = TRUE, force = TRUE), add = TRUE)
+  st <- .board_state(gd)
+  h <- .board_drop_decision(gd, "deny", "\u7b80\u5316\u4e00\u70b9")
+  on.exit(tryCatch(h$kill(), error = function(e) NULL), add = TRUE)
+  out <- .dairh_swarm_run("goal", list(list(objective = "a")),
+    dairh_config_default(), st)
+  expect_true(startsWith(out, "FAIL: "))
+  expect_true(grepl("\u7528\u6237\u53d6\u6d88\u4e86\u4efb\u52a1\u677f", out, fixed = TRUE))
+  expect_true(grepl("\u7b80\u5316\u4e00\u70b9", out, fixed = TRUE))
+})
+
+test_that("board confirmation yields to a main-turn stop", {
+  gd <- tempfile(pattern = "daiRH-board-cancel-")
+  dir.create(gd, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(gd, recursive = TRUE, force = TRUE), add = TRUE)
+  st <- .board_state(gd)
+  writeLines("1", file.path(gd, "main.cancel"))
+  out <- .dairh_swarm_run("goal", list(list(objective = "a")),
+    dairh_config_default(), st)
+  expect_true(startsWith(out, "FAIL: "))
+  expect_true(grepl("\u5df2\u505c\u6b62\u672c\u8f6e", out, fixed = TRUE))
+  expect_true(isTRUE(st$interrupted))
+})
+
+# 0.14 regression: the round counter must only burn when the board is
+# actually EXECUTED \u2014 a deny, a timeout, or an attached note that sends the
+# model back to planning must leave state$swarm_rounds untouched (a
+# "\u7B2C 2/2 \u8F6E" preview label on the next confirmation made review impossible)
+test_that("denied or timed-out boards do not burn review rounds", {
+  cfg <- dairh_config_default()
+  cfg$swarm_max_rounds <- 2L
+  st <- .board_state()
+  expect_identical(as.integer(st$swarm_rounds %||% 0L), 0L)
+  # deny with a note \u2192 model replans \u2192 round must still be 0
+  gd <- tempfile(pattern = "daiRH-board-deny2-")
+  dir.create(gd, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(gd, recursive = TRUE, force = TRUE), add = TRUE)
+  st2 <- .board_state(gd)
+  h <- .board_drop_decision(gd, "deny", "\u8c03\u6574\u4e00\u4e0b")
+  on.exit(tryCatch(h$kill(), error = function(e) NULL), add = TRUE)
+  out <- .dairh_swarm_run("goal", list(list(objective = "a")), cfg, st2)
+  expect_true(startsWith(out, "FAIL: "))
+  expect_identical(as.integer(st2$swarm_rounds %||% 0L), 0L)
+})
+
+test_that("dependent tasks wait for upstream reports before launching", {
+  skip_if_not_installed("callr")
+  m <- .swarm_mock("hang")
+  on.exit(.swarm_kill_mock(m), add = TRUE)
+  withr::local_options(daiRH.swarm_wall_min = 1L)
+  cfg <- .swarm_cfg(m$url, wall = 3)
+  ss <- .swarm_state(cfg)
+  on.exit(unlink(c(ss$handoff, ss$state$changes_file), recursive = TRUE,
+    force = TRUE), add = TRUE)
+  t0 <- proc.time()[["elapsed"]]
+  out <- .dairh_delegate_swarm(
+    list(list(name = "A", objective = "task a"),
+      list(name = "B", objective = "task b", depends_on = "A")),
+    cfg, ss$state, deps = list(NULL, 1L))
+  took <- proc.time()[["elapsed"]] - t0
+  expect_lt(took, 15)
+  expect_true(startsWith(out, "FAIL: "))
+  expect_identical(
+    length(gregexpr("\u672a\u4ea7\u51fa\u62a5\u544a", out, fixed = TRUE)[[1]]), 2L)
+  # B never launched: hung task A produced exactly one endpoint request, so
+  # the mock log holds one line; a second line would mean B's child started
+  Sys.sleep(1)
+  expect_length(readLines(m$log, warn = FALSE), 1L)
+})
+

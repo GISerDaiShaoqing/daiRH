@@ -33,8 +33,8 @@ dairh_agent_tools(
 
 - exclude:
 
-  从最终工具集里排除的工具名（子代理构建时用它 排除 delegate_task
-  自身，防递归；一般用不到）
+  从最终工具集里排除的工具名（子代理构建时用它 排除 delegate_task 与
+  swarm 自身，防递归；一般用不到）
 
 ## Value
 

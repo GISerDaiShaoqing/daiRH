@@ -17,6 +17,9 @@
   if (is.environment(st)) {
     st$n_calls <- 0L
     st$last_user_n <- NA_integer_
+    st$interrupted <- FALSE
+    st$interject <- NULL
+    st$swarm_rounds <- 0L
     .dairh_trace_write(st, list(
       ts = format(Sys.time(), "%Y-%m-%d %H:%M:%OS3"),
       pid = Sys.getpid(),
@@ -349,6 +352,9 @@
   .dai-head .dai-sub { color: #5556c9; }
   .dai-tok { color: #7c86e0; font-size: 12px; white-space: nowrap; }
   .dai-ctx-hot { color: #e8590c; font-weight: 600; }
+  /* 0.14 \u6279\u51C6\u5361/\u4EFB\u52A1\u677F\u5361/\u8FDB\u5EA6\u5361\u7684\u56FA\u5B9A\u6761\uFF1A\u591A\u5361\u5806\u53E0\u65F6\u7ED9\u5185\u90E8\u6EDA\u52A8\uFF0C
+     \u5426\u5219\u8D85\u51FA\u9762\u677F\u9AD8\u5EA6\u7684\u5361\u76F4\u63A5\u88AB\u88C1\u6389\u3001\u591F\u4E0D\u7740\uFF08\u5B9E\u6D4B\u7B2C\u4E8C\u5F20\u4EFB\u52A1\u677F\u5361\uFF09 */
+  #gate_bar { flex: 0 0 auto; max-height: 42%; overflow-y: auto; }
   /* 0.6 \u5E95\u90E8\u72B6\u6001\u680F\uFF1A\u4F1A\u8BDD\u72B6\u6001\uFF08provider\u00B7\u6A21\u578B\u00B7\u5DE5\u5177 / token \u8BA1\u91CF / \u538B\u7F29\uFF09 */
   .dai-foot {
     display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
@@ -672,17 +678,41 @@ dairh_panel_ui <- function(cfg = NULL) {
           "chat",
           placeholder = "\u7ED9 DaiRH \u53D1\u4EFB\u52A1\uFF0C\u6216\u70B9\u4E0A\u65B9\u5FEB\u6377\u6309\u94AE...",
           show_thinking_after_s = if (isTRUE(cfg$show_thinking)) 0 else -1,
-          show_history = hist
+          show_history = hist,
+          # 0.14 \u663E\u5F0F\u9489\u4F4F\u539F\u751F\u53D6\u6D88\u901A\u9053\uFF08chat_server \u672C\u5C31\u65E0\u6761\u4EF6\u4E0B\u53D1
+          # update_cancel\uFF09\uFF1AEsc/Cancel \u5728\u6A21\u578B\u6D41\u5F0F\u54CD\u5E94\u6BB5\u5373\u65F6\u6253\u65AD\uFF1B\u5DE5\u5177\u6267\u884C
+          # \u6BB5\u8D70 gate_bar \u91CC\u7684"\u505C\u6B62\u672C\u8F6E"\u6309\u94AE\uFF08\u4E2D\u7EE7\u8DEF\u7EBF\uFF09
+          enable_cancel = TRUE
         )
       ),
       # 0.10 \u6279\u51C6\u95E8\u5BB9\u5668\uFF1A\u9759\u6001 div + \u81EA\u5B9A\u4E49\u6D88\u606F\u5904\u7406\u5668\uFF08\u76F4\u8FDE\u6A21\u5F0F\u7531\u5DE5\u5177
       # \u5FAA\u73AF\u7684\u7B49\u5F85\u6BB5\u81EA\u5DF1\u6CE8\u5361/\u64A4\u5361\u2014\u2014observer \u679C\u6784\u5728\u540C\u6B65\u5DE5\u5177\u5FAA\u73AF\u91CC\u4F1A\u88AB
       # \u4E8B\u4EF6\u5FAA\u73AF\u9965\u6B7B\uFF0C\u89C1 gate.R \u5934\u6CE8\uFF09\u3002\u4F4D\u4E8E\u804A\u5929\u6D41\u4E0E\u72B6\u6001\u680F\u4E4B\u95F4\u3002
+      # 0.14 "\u505C\u6B62\u672C\u8F6E"\u6309\u94AE\u653E\u8FDB\u4E86\u5E95\u90E8\u72B6\u6001\u680F\u884C\uFF08\u539F\u5148\u5355\u72EC\u4E00\u884C\u663E\u5F97\u4E2D\u95F4\u7A7A\uFF0C
+      # \u5B9E\u6D4B\u53CD\u9988\uFF09\uFF1Abusy \u663E\u9690\u7531\u8F6E\u6B21\u72B6\u6001\u6D88\u606F\uFF08dairh-turn-busy\uFF09\u5207\u6362\uFF1B\u7528 visibility
+      # \u800C\u975E display\u2014\u2014\u5360\u4F4D\u4E0D\u53D8\uFF0C\u4E0D\u628A\u8F93\u5165\u6846\u9876\u5F97\u4E0A\u4E0B\u8DF3\uFF1B\u70B9\u51FB fetch \u4E2D\u7EE7 main.cancel
       shiny::tags$div(id = "gate_bar"),
-      shiny::tags$script(shiny::HTML(
+      # 0.14\uFF1A\u8FD9\u4E00\u6BB5\u5FC5\u987B paste(c(...), collapse = "\n")\u2014\u2014shiny::HTML \u5BF9\u5B57\u7B26
+      # \u5411\u91CF\u7528\u7A7A\u683C\u62FC\u63A5\uFF08\u5B9E\u6D4B newlines = 0\uFF09\uFF0CJS \u91CC\u7684 // \u6CE8\u91CA\u4F1A\u628A\u540E\u9762\u6574\u6BB5
+      # \u4EE3\u7801\u5403\u6210 SyntaxError\uFF0C\u4E09\u4E2A handler \u4E00\u4E2A\u90FD\u6CE8\u518C\u4E0D\u4E0A\uFF08\u5B9E\u6D4B\u6839\u56E0\uFF09\u3002
+      # \u8BF4\u660E\u5199\u5728\u8FD9\u91CC\uFF08R #\uFF09\uFF1Aappend \u65F6 msg.html \u5FC5\u987B\u662F\u6807\u91CF\u2014\u2014\u5386\u53F2\u4E0A
+      # \u5361\u7247 HTML \u66FE\u88AB paste0 \u5411\u91CF\u56DE\u6536\u6210\u6570\u7EC4\uFF0C\u8FD9\u91CC\u5F52\u4E00\u5316\u9632\u5FA1\uFF1B
+      # \u5E42\u7B49\u53BB\u91CD\uFF08\u52A0\u5361\u524D\u5148\u5220\u540C data-gate-id \u7684\u65E7\u5361\uFF09\u5BF9\u6362\u5361\u65F6\u670D\u52A1\u7AEF
+      # clear \u5076\u53D1\u672A\u751F\u6548\u7684\u573A\u666F\u5151\u5E95\u3002
+      shiny::tags$script(shiny::HTML(paste(c(
         "Shiny.addCustomMessageHandler('dairh-gate-append', function(msg) {",
         "  const bar = document.getElementById('gate_bar');",
-        "  if (bar) bar.insertAdjacentHTML('beforeend', msg.html);",
+        "  if (bar) {",
+        "    const html = Array.isArray(msg.html) ? msg.html.join('') : String(msg.html || '');",
+        "    const m = html.match(/data-gate-id='([^']+)'/);",
+        "    if (m) {",
+        "      const olds = bar.querySelectorAll('[data-gate-id=\"' + m[1] + '\"]');",
+        "      olds.forEach(function(e) { e.remove(); });",
+        "    }",
+        "    bar.insertAdjacentHTML('beforeend', html);",
+        "    const last = bar.lastElementChild;",
+        "    if (last) last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });",
+        "  }",
         "});",
         "Shiny.addCustomMessageHandler('dairh-gate-clear', function(msg) {",
         "  const bar = document.getElementById('gate_bar');",
@@ -697,7 +727,67 @@ dairh_panel_ui <- function(cfg = NULL) {
         "  if (card) { card.outerHTML = msg.html; }",
         "  else { bar.insertAdjacentHTML('beforeend', msg.html); }",
         "});"
-      )),
+      ), collapse = "\n"))),
+      # 0.14 \u6267\u884C\u4E2D\u6392\u961F/\u63D2\u8BDD/\u505C\u6B62\u7684\u524D\u7AEF\u8865\u4E01\uFF08\u540C\u6837 paste(collapse = "\n")\uFF09\uFF1A
+      # busy \u4FE1\u53F7\u7528\u8F6E\u6B21\u72B6\u6001\u6D88\u606F\uFF08shinychat \u7684 status\uFF0C\u6574\u8F6E streaming \u4E0D\u95F4\u65AD\uFF09\uFF1B
+      # \u56DE\u8F66\u5728 capture \u9636\u6BB5\u62E6\u5728 shinychat \u7684\u63D0\u4EA4\u95F8\u95E8\uFF08inputDisabled\uFF09\u4E4B\u524D\u2014\u2014
+      # busy \u65F6\u628A\u6D88\u606F fetch \u7ED9\u4E2D\u7EE7\u843D main.insert\uFF08\u8F6E\u5185\u68C0\u67E5\u70B9\u5F53\u573A\u63D2\u8BDD\uFF0C
+      # \u8F6E\u6B21\u7ED3\u675F flush \u515C\u5E95\u9001\u5165\uFF09\uFF0C\u975E busy \u5B8C\u5168\u653E\u884C\u3002
+      # \u5404\u6BB5\u627E\u4E0D\u5230\u951A\u70B9\u5373\u9759\u9ED8\u964D\u7EA7\uFF0Cshinychat \u5347\u7EA7\u4E0D\u4F1A\u70B8\u3002
+      shiny::tags$script(shiny::HTML(paste(c(
+        "Shiny.addCustomMessageHandler('dairh-relay-url', function(msg) {",
+        "  window.dairhRelayUrl = msg.url;",
+        "});",
+        "Shiny.addCustomMessageHandler('dairh-queued-clear', function(msg) {",
+        "  document.querySelectorAll('.dairh-queued-bubble').forEach(function(e) { e.remove(); });",
+        "});",
+        "window.dairhBubble = function(text) {",
+        "  const bar = document.getElementById('gate_bar');",
+        "  if (!bar) return;",
+        "  const d = document.createElement('div');",
+        "  d.className = 'dairh-queued-bubble';",
+        "  d.style.cssText = 'margin:4px 0;padding:6px 10px;border:1px dashed #b8c4d8;border-radius:8px;font-size:13px;background:rgba(120,150,220,.08)';",
+        "  d.textContent = text;",
+        "  bar.appendChild(d);",
+        "};",
+        "const dairhSetBusy = function(on) {",
+        "  document.body.classList.toggle('dairh-busy', !!on);",
+        "  const b = document.getElementById('dairh_stop_btn');",
+        "  if (b) b.style.visibility = on ? 'visible' : 'hidden';",
+        "};",
+        "Shiny.addCustomMessageHandler('dairh-turn-busy', function(msg) {",
+        "  dairhSetBusy(!!msg.on);",
+        "});",
+        "document.addEventListener('click', function(ev) {",
+        "  const b = ev.target && ev.target.closest ? ev.target.closest('#dairh_stop_btn') : null;",
+        "  if (!b) return;",
+        "  const u = window.dairhRelayUrl;",
+        "  if (!u) { window.dairhBubble('\u505C\u6B62\u901A\u9053\u672A\u5C31\u7EEA\uFF08\u4E2D\u7EE7\u5C1A\u672A\u542F\u52A8\uFF09\uFF0C\u7A0D\u5019\u518D\u8BD5\u3002'); return; }",
+        "  fetch(u + '?id=main&what=cancel').catch(function() {",
+        "    window.dairhBubble('\u505C\u6B62\u8BF7\u6C42\u5931\u8D25\uFF08\u4E2D\u7EE7\u53EF\u80FD\u5DF2\u91CD\u542F\uFF09\uFF0C\u672C\u8F6E\u7ED3\u675F\u540E\u81EA\u52A8\u6062\u590D\u3002');",
+        "  });",
+        "});",
+        "document.addEventListener('keydown', function(ev) {",
+        "  if (ev.key !== 'Enter' || ev.shiftKey || !document.body.classList.contains('dairh-busy')) return;",
+        "  const box = ev.target && ev.target.closest ? ev.target.closest('#chat_user_input') : null;",
+        "  if (!box) return;",
+        "  const ed = document.getElementById('chat_user_input');",
+        "  let txt = ed ? (ed.innerText || '') : '';",
+        "  if (!txt.trim()) { ev.preventDefault(); return; }",
+        "  const u = window.dairhRelayUrl;",
+        "  const msg = txt.trim();",
+        "  if (u) {",
+        "    fetch(u + '?id=main&what=insert&note=' + encodeURIComponent(msg.slice(0, 400))).then(function(r) {",
+        "      if (r.ok) window.dairhBubble('\u5DF2\u6392\u961F/\u63D2\u8BDD\uFF1A' + msg.slice(0, 60) + (msg.length > 60 ? '\u2026' : ''));",
+        "    }).catch(function() { window.dairhBubble('\u53D1\u9001\u5931\u8D25\uFF1A\u901A\u9053\u672A\u5C31\u7EEA\uFF0C\u7A0D\u5019\u91CD\u8BD5\u6216\u7B49\u672C\u8F6E\u7ED3\u675F\u540E\u518D\u53D1\u3002'); });",
+        "  } else {",
+        "    window.dairhBubble('\u6D88\u606F\u901A\u9053\u672A\u5C31\u7EEA\uFF08\u4E2D\u7EE7\u5C1A\u672A\u542F\u52A8\uFF09\uFF0C\u8BF7\u7A0D\u5019\u91CD\u8BD5\u3002');",
+        "  }",
+        "  try { ed.focus(); document.execCommand('selectAll', false, null); document.execCommand('delete'); } catch (e2) {}",
+        "  ev.preventDefault();",
+        "  ev.stopImmediatePropagation();",
+        "}, true);"
+      ), collapse = "\n"))),
       # 0.6 \u5E95\u90E8\u72B6\u6001\u680F\uFF1Atoken \u8BA1\u91CF + \u538B\u7F29\u6309\u94AE\uFF08provider\u00B7\u6A21\u578B\u00B7\u5DE5\u5177\u6570\u7559\u5728\u6807\u9898\u680F\uFF1B
       # \u4E24\u8005\u90FD\u585E\u4E00\u4FA7\u90FD\u6324\u2014\u2014\u5934\u90E8\u653E\u8EAB\u4EFD\u3001\u5E95\u90E8\u653E\u8BA1\u91CF\uFF0C0.6 \u5B9E\u6D4B\u5B9A\u7A3F\uFF09\u3002
       shiny::div(
@@ -712,7 +802,17 @@ dairh_panel_ui <- function(cfg = NULL) {
           shiny::icon("brain"),
           title = "\u601D\u8003\u5F3A\u5EA6 reasoning_effort\uFF08\u900F\u4F20\u7ED9\u7F51\u5173\uFF0C\u5FAA\u73AF \u5173\u2192\u4F4E\u2192\u4E2D\u2192\u9AD8\uFF09\uFF1B\u5199\u5165\u914D\u7F6E\uFF0C\u91CD\u5F00\u9762\u677F\u540E\u751F\u6548"),
         shiny::actionLink("btn_compact", "\u538B\u7F29\u4E0A\u4E0B\u6587", shiny::icon("compress"),
-          title = "\u538B\u7F29\u4E0A\u4E0B\u6587\uFF08\u6A21\u578B\u603B\u7ED3\u5F53\u524D\u5BF9\u8BDD\u5E76\u91CD\u6C34\u5408\uFF1B\u539F\u5BF9\u8BDD\u5B58\u5165\u5386\u53F2\u62BD\u5C49\uFF09")
+          title = "\u538B\u7F29\u4E0A\u4E0B\u6587\uFF08\u6A21\u578B\u603B\u7ED3\u5F53\u524D\u5BF9\u8BDD\u5E76\u91CD\u6C34\u5408\uFF1B\u539F\u5BF9\u8BDD\u5B58\u5165\u5386\u53F2\u62BD\u5C49\uFF09"),
+        # 0.14 "\u505C\u6B62\u672C\u8F6E"\uFF1A\u5DE5\u5177\u6267\u884C\u6BB5\u7684\u5239\u8F66\uFF08\u6A21\u578B\u6D41\u5F0F\u54CD\u5E94\u6BB5\u8D70\u539F\u751F Esc\uFF09\uFF1B
+        # busy \u663E\u9690\u7531\u8F6E\u6B21\u72B6\u6001\u6D88\u606F\uFF08dairh-turn-busy\uFF09\u5207\u6362\uFF1Bvisibility \u5360\u4F4D\u4E0D\u53D8\uFF0C
+        # \u70B9\u51FB fetch \u4E2D\u7EE7 main.cancel
+        shiny::tags$button(id = "dairh_stop_btn",
+          title = "\u505C\u6B62\u672C\u8F6E\uFF08\u5DE5\u5177\u6267\u884C\u6BB5\uFF1B\u6A21\u578B\u56DE\u590D\u6D41\u5F0F\u6BB5\u8BF7\u6309 Esc\uFF09",
+          style = paste0("visibility:hidden;padding:3px 10px;",
+            "border:1px solid #d9534f;color:#d9534f;background:rgba(217,83,79,.06);",
+            "border-radius:8px;font-size:13px;cursor:pointer"),
+          "\u23F9 \u505C\u6B62\u672C\u8F6E"
+        )
       )
     )
   )
@@ -818,9 +918,30 @@ dairh_panel_ui <- function(cfg = NULL) {
       # \u7B49\u5F85\u8DEF\u5F84\u517C\u5BB9\uFF1B\u7701\u6389\u9762\u677F\u542F\u52A8 ~10-20s \u51B7\u542F\uFF09\u3002
       # relay_box\uFF08\u73AF\u5883\uFF09\u6301\u4E2D\u7EE7\u53E5\u67C4\uFF1A\u63A2\u9488\u91CD\u542F\u65F6\u5C31\u5730\u66FF\u6362\u2014\u2014
       # list \u62F7\u8D1D\u8BED\u4E49\u4F1A\u628A\u66FF\u6362\u4E22\u5728\u672C\u5730\u5E27\uFF08\u89C1 gate.R ensure \u6CE8\uFF09\u3002
-      .dairh_harness_env$panel_gate_ui <- list(
-        session = session, allow_env = gate_env,
+      # 0.14\uFF1A\u4E24\u4E2A\u5165\u53E3\u5171\u4EAB\u540C\u4E00\u4E2A relay_box \u5F15\u7528\uFF08\u63A2\u9488\u91CD\u542F\u65F6\u4E24\u8FB9\u540C\u6B65\u6362\u65B0\u53E5\u67C4\uFF09
+      ui_entry <- list(session = session, allow_env = gate_env,
         relay_box = new.env(parent = emptyenv()))
+      .dairh_harness_env$panel_gate_ui <- ui_entry
+      # 0.14 \u5361\u7247\u901A\u9053\u6309 token \u5206\u8D26\uFF1A\u65E7\u5B57\u6BB5\u662F"\u6700\u540E\u8FDE\u63A5\u8005\u751F\u6548"\u2014\u2014\u591A\u8FDE\u63A5
+      # \uFF08\u8BCA\u65AD\u63A5\u5165/\u7A97\u53E3\u91CD\u5F00\uFF09\u4F1A\u4E92\u76F8\u62A2\u3002\u8BFB\u53D6\u4FA7\u8D70 .dairh_gate_ui_for(dir)\u3002
+      .dairh_harness_env$panel_gate_ui_by_token[[session$token]] <- ui_entry
+      # 0.14 \u4E2D\u7EE7\u9884\u70ED\uFF1A\u542F\u52A8 5 \u79D2\u540E\u7ECF\u5168\u5C40 later \u961F\u5217 ensure\uFF08\u6B64\u523B\u4E3B\u7EBF\u7A0B\u7A7A\u95F2\uFF0C
+      # \u963B\u585E 1-2s \u65E0\u788D\uFF09\u2014\u2014\u505C\u6B62\u6309\u94AE\u7B2C\u4E00\u6B21\u70B9\u51FB\u65F6\u4E2D\u7EE7\u5DF2\u6D3B\uFF1B\u7B49\u5F85\u73AF 3s \u63A2\u9488\u515C\u5E95\u3002
+      # URL \u5C31\u7EEA\u5373\u7F13\u5B58\u5230\u524D\u7AEF\uFF08window.dairhRelayUrl\uFF0C\u505C\u6B62\u6309\u94AE fetch \u7528\uFF09\u3002
+      tok0 <- session$token
+      later::later(function() {
+        ui0 <- .dairh_harness_env$panel_gate_ui_by_token[[tok0]]
+        if (is.null(ui0)) ui0 <- .dairh_harness_env$panel_gate_ui
+        if (is.null(ui0)) return()
+        tryCatch(.dairh_gate_relay_ensure(ui0, gate_dir), error = function(e) NULL)
+        rf <- file.path(gate_dir, "relay-url.txt")
+        u0 <- if (file.exists(rf))
+          tryCatch(trimws(readLines(rf, warn = FALSE)[[1]]), error = function(e) "")
+        else ""
+        if (nzchar(u0)) tryCatch(
+          session$sendCustomMessage("dairh-relay-url", list(url = u0)),
+          error = function(e) NULL)
+      }, delay = 5)
     }
 
     shiny::onStop(function() {
@@ -842,12 +963,21 @@ dairh_panel_ui <- function(cfg = NULL) {
         tryCatch(.dairh_rsess_kill(rsess_dir), error = function(e) NULL)
       }
       # \u6740\u5F53\u524D\u4E2D\u7EE7\uFF08\u53EF\u80FD\u5DF2\u88AB\u63A2\u9488\u91CD\u542F\u8FC7\uFF0C\u4EE5 relay_box \u4E3A\u51C6\uFF09
-      cur <- .dairh_harness_env$panel_gate_ui
+      cur <- .dairh_harness_env$panel_gate_ui_by_token[[session$token]]
+      if (is.null(cur)) cur <- .dairh_harness_env$panel_gate_ui
       rp <- if (!is.null(cur) && !is.null(cur$relay_box)) cur$relay_box$process else NULL
       .dairh_gate_relay_stop(list(process = rp))
-      # 0.13\uff1a\u767b\u8BB0\u8868\u91CC\u8FD8\u6D3B\u7740\u7684 swarm \u5B50\u8FDB\u7A0B\u4E00\u5E76\u6536\u8D70
+      # 0.13\uFF1A\u767B\u8BB0\u8868\u91CC\u8FD8\u6D3B\u7740\u7684 swarm \u5B50\u8FDB\u7A0B\u4E00\u5E76\u6536\u8D70
       .dairh_swarm_live_kill_all()
-      .dairh_harness_env$panel_gate_ui <- NULL
+      # 0.14 \u5361\u7247\u901A\u9053\u6309\u8EAB\u4EFD\u6E05\uFF1A\u65B0\u8FDE\u63A5\u5148\u6CE8\u518C\u3001\u65E7 onStop \u540E\u89E6\u53D1\u65F6\uFF0C
+      # \u76F4\u63A5\u7F6E NULL \u4F1A\u628A\u65B0\u4F1A\u8BDD\u7684\u901A\u9053\u6574\u4E2A\u6E05\u7A7A\uFF0C\u4E4B\u540E\u6240\u6709\u5361
+      # \uFF08\u6279\u51C6/\u4EFB\u52A1\u677F/\u8FDB\u5EA6\uFF09\u9759\u9ED8\u4E22\u5931\u2014\u2014\u5B9E\u6D4B\u786E\u8BA4\u5361\u6536\u4E0D\u5230\u3001
+      # \u6A21\u578B\u62A5\u7B49\u5F85\u786E\u8BA4\u8D85\u65F6\u3002\u6309 token \u6E05\u81EA\u5DF1\u7684\uFF1B\u65E7\u5B57\u6BB5\u4EC5\u6307\u5411\u81EA\u5DF1\u65F6\u6E05\u3002
+      .dairh_harness_env$panel_gate_ui_by_token[[session$token]] <- NULL
+      if (!is.null(.dairh_harness_env$panel_gate_ui) &&
+          identical(.dairh_harness_env$panel_gate_ui$session, session)) {
+        .dairh_harness_env$panel_gate_ui <- NULL
+      }
       tryCatch(mirai::daemons(0), error = function(e) NULL) # \u56DE\u6536 daemon \u5B50\u8FDB\u7A0B
       invisible(NULL)
     })
@@ -1046,6 +1176,35 @@ dairh_panel_ui <- function(cfg = NULL) {
             priority = "event")
         }, error = function(e) NULL)
       }, once = TRUE)
+      # ---- 0.14 \u6392\u961F\u6D88\u606F flush + \u4E2D\u7EE7 URL \u7F13\u5B58\u7EF4\u62A4 -----------------------
+      # \u8F6E\u6B21\u7ED3\u675F\uFF08streaming \u2192 idle\uFF09\u65F6\uFF1A\u628A\u6267\u884C\u671F\u95F4\u7ECF\u4E2D\u7EE7\u843D\u4E0B\u7684\u63D2\u8BDD/\u6392\u961F
+      # \u6D88\u606F\uFF08main.insert\uFF0C\u591A\u6761\u4EE5 \u0002 \u5206\u9694\uFF09\u7B2C\u4E00\u6761\u4F5C\u4E3A\u65B0\u6D88\u606F\u9001\u5165\u2014\u2014\u8F6E\u5185
+      # \u68C0\u67E5\u70B9\u6CA1\u8D76\u4E0A\u7684\u5728\u8FD9\u91CC\u515C\u5E95\uFF08\u7EAF\u6587\u672C\u8F6E\u3001Content \u7ED3\u679C\u540E\u7684\u6B8B\u7559\u4E00\u5E76\u5E76\u5165\uFF09\uFF0C
+      # \u5269\u4F59\u5199\u56DE\u6587\u4EF6\u7531\u4E0B\u6B21 idle \u7EE7\u7EED\u9001\uFF1B\u540C\u65F6\u628A\u5F53\u524D\u4E2D\u7EE7 URL \u91CD\u53D1\u524D\u7AEF\uFF08\u63A2\u9488
+      # \u91CD\u542F\u6362\u7AEF\u53E3\u540E\uFF0C\u505C\u6B62\u6309\u94AE\u7F13\u5B58\u7684\u65E7 URL \u5DF2\u6B7B\uFF09\u3002
+      shiny::observeEvent(chat_mod$status(), {
+        # 0.14 busy \u4FE1\u53F7\u4EE5 shinychat \u7684\u8F6E\u6B21\u72B6\u6001\u4E3A\u51C6\uFF08\u6574\u8F6E streaming \u4E0D\u95F4\u65AD\uFF09\uFF1A
+        # shiny:busy/idle \u6309"\u6BCF\u4E2A\u8BA1\u7B97\u4EFB\u52A1"\u7FFB\u8F6C\uFF0C\u6A21\u578B\u6D41\u5F0F\u54CD\u5E94\u671F\u95F4\u9762\u677F\u5B9A\u65F6\u5668\u7684
+        # \u6BCF\u4E2A tick \u90FD\u4F1A\u77AC\u95F4 busy\u2192idle\u2014\u2014\u505C\u6B62\u6309\u94AE\u4F1A\u4E00\u95EA\u4E00\u95EA\uFF08\u5B9E\u6D4B\uFF09\u3002
+        tryCatch(session$sendCustomMessage("dairh-turn-busy",
+          list(on = identical(chat_mod$status(), "streaming"))),
+          error = function(e) NULL)
+        if (!identical(chat_mod$status(), "idle")) return()
+        if (is.null(gate_dir)) return()
+        rf <- file.path(gate_dir, "relay-url.txt")
+        u0 <- if (file.exists(rf))
+          tryCatch(trimws(readLines(rf, warn = FALSE)[[1]]), error = function(e) "")
+        else ""
+        if (nzchar(u0)) tryCatch(
+          session$sendCustomMessage("dairh-relay-url", list(url = u0)),
+          error = function(e) NULL)
+        ins_msg <- .dairh_flush_insert_file(gate_dir, attr(client, ".dairh_state"))
+        if (is.null(ins_msg)) return()
+        tryCatch(session$sendCustomMessage("dairh-queued-clear", list()),
+          error = function(e) NULL)
+        shinychat::update_chat_user_input("chat", value = ins_msg,
+          submit = TRUE, focus = TRUE)
+      })
     } else {
       shiny::showNotification(
         paste0("\u9762\u677F\u521D\u59CB\u5316\u5931\u8D25\uFF1A", init_err),
@@ -1611,6 +1770,11 @@ dairh_app <- function(cfg = dairh_config_get()) {
         "\u5E76\u884C\u59D4\u6D3E\u5899\u949F\u4E0A\u9650\u79D2\uFF08delegate_wall_s\uFF0C\u8D85\u65F6\u5B50\u4EE3\u7406\u88AB\u7EC8\u6B62\uFF09",
         value = cfg$delegate_wall_s %||% 600, min = 30, max = 3600, step = 30
       ),
+      # 0.14 /swarm \u8702\u7FA4\u590D\u76D8\u8F6E\u4E0A\u9650
+      shiny::numericInput("dai_swarm_rounds",
+        "\u8702\u7FA4\u590D\u76D8\u8F6E\u4E0A\u9650\uFF08swarm_max_rounds\uFF0C\u8D85\u9650\u540E\u6C47\u603B\u76F4\u63A5\u603B\u7ED3\u4EA4\u4ED8\uFF09",
+        value = cfg$swarm_max_rounds %||% 2, min = 1, max = 8, step = 1
+      ),
       shiny::textInput("dai_delegate_model",
         "\u5B50\u4EE3\u7406\u6A21\u578B\uFF08delegate_model\uFF1B\u7559\u7A7A = \u4E3B\u6A21\u578B\uFF0C\u91CD\u5F00\u9762\u677F\u751F\u6548\uFF09",
         value = cfg$delegate_model %||% ""
@@ -1920,6 +2084,10 @@ dairh_settings_observers <- function(input, output, session, cfg, standalone = F
       delegate_wall_s = {
         s <- suppressWarnings(as.integer(input$dai_delegate_wall %||% 600L))
         if (length(s) != 1L || is.na(s) || s < 30L) 600L else s
+      },
+      swarm_max_rounds = {
+        s <- suppressWarnings(as.integer(input$dai_swarm_rounds %||% 2L))
+        if (length(s) != 1L || is.na(s) || s < 1L) 2L else s
       },
       delegate_model = trimws(input$dai_delegate_model %||% ""),
       title_model = trimws(input$dai_title_model %||% ""),

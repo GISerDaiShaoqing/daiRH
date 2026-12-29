@@ -18,7 +18,7 @@ dairh_agent_tools(
 直接调用本函数时自动新建）}
 
 \item{exclude}{从最终工具集里排除的工具名（子代理构建时用它
-排除 delegate_task 自身，防递归；一般用不到）}
+排除 delegate_task 与 swarm 自身，防递归；一般用不到）}
 }
 \value{
 命名列表；每个元素是 ellmer Tool 对象（可用 \code{chat$register_tool()} 注册）；

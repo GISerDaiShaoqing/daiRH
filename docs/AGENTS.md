@@ -144,29 +144,11 @@ CLI（[`dairh_cli()`](https://gisersqdai.top/daiRH/reference/dairh_cli.md)）。
 
 | 文件 | 职责 |
 |----|----|
-| `R/config.R` | 配置读写/预设表（`DAI_LLM_PRESETS`）/coerce 模板（0.9 加 `compact_hint`/`title_model`；0.10 加 `confirm`/`confirm_timeout`/`confirm_tools` 与 delegate\_*/title\_* 跨网关六字段；0.12 加 compact\_\* 四字段；0.13 加 `run_r_session`（`sub` 默认，`.dairh_norm_run_r_session` 三档归一），`delegate_concurrency` 默认 2→4） |
+| `R/config.R` | 配置读写/预设表（`DAI_LLM_PRESETS`）/coerce 模板（0.9 加 `compact_hint`/`title_model`；0.10 加 `confirm`/`confirm_timeout`/`confirm_tools` 与 delegate\_*/title\_* 跨网关六字段；0.12 加 compact\_\* 四字段；0.13 加 `run_r_session`（`sub` 默认，`.dairh_norm_run_r_session` 三档归一），`delegate_concurrency` 默认 2→4；0.14 加 `swarm_max_rounds`（复盘轮上限）） |
 | `R/client.R` | provider→ellmer 客户端、模型列表、opencode 会话头（0.9 地板 ellmer ≥ 0.5.1：思考强度单通道 params，api_args 旁路已撤）；0.10 起 `.dairh_aux_cfg` 解析跨网关轻量接入面（delegate/title），usage 挂点带 `base_url`；0.12 加 magpie 分支，`dairh_list_models` 的路径改为手工拼接（[`httr2::req_url_path()`](https://httr2.r-lib.org/reference/req_url.html) 是**替换**不是追加，会吃掉 base_url 末尾的 `/v1`） |
 | `R/magpie.R` | magpie 本地网关（0.12）：地址解析器 `.dairh_magpie_root()`（`MAGPIE_ADDR` \> settings.json 的 port \> gateway.json 的 addr \> 公开默认地址；只读本地文件、不发网络请求、永不报错）、公开占位 key `magpie`、`base_url = "auto"` 占位值（与留空同义）、[`dairh_magpie_plugin()`](https://gisersqdai.top/daiRH/reference/dairh_magpie_plugin.md) 生成 Agent 插件（模板 `inst/magpie/dairh.agent.js`，字段契约见 usemagpie.ai/docs/plugins；只写文件，不执行外部命令——装插件 `magpie plugin add` 由维护者本人执行） |
-| `R/gate.R` | 批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（子进程 ⇄ Shiny 主线程——**工具循环实测跑在主线程**，见踩坑表；设了 `mirai::daemons(2)` 不等于在 worker），CLI 走终端 y/n，`gate$ask_fn` 可注入自定义后端；超时自动拒绝（向安全侧失败）。卡片可见区只显文件名+行数，变更内容/完整代码进原生 `<details>` 折叠块（0.11，`_brief`/`_detail`）；决策中继子进程由等待段 3s 探针保活（死亡即重启换卡，句柄存 `relay_box` 环境）；0.13：中继多一个 `what=cancel` 动词（落 `<id>.cancel`），swarm 等待环修墙钟（deadline 是时刻，此前拿已耗秒数比它、恒假）、消费 `.cancel`、瞬时错误重试一次 + 槽位减半退避、`on.exit` 杀子、句柄登记 `swarm_live` |
-| `R/harness.R` | 注册表、钩子（拦截/参数改写）、硬预算、trace 写入（harness 核心）；0.10 起工具统一通道在钩子后、执行前挂批准门（trace 记 `gate` 字段） |
-| `R/tools_agent.R` | 内置工具（含 `.dai_path_guard` 路径限制闸；名单与 harness.R 的 `.dairh_builtin_tools()` 保持同步）；run_r_code 子进程带图形预配（`.dairh_graphics_prelude`：**Windows 下**掩码默认 `type="cairo"` 的 png/jpeg/bmp/tiff——嵌套 callr 链里 GDI 设备无显示环境起不来，实测主会话正常而子进程 unable to start png() device；0.11 追修：mac CI 强制 cairo 开设备不报错也不落盘、同进程平台默认正常，**非 Windows 不动 type**，units=px 与目录预检保留全平台；capabilities 在 base 不在 grDevices，写 `grDevices::capabilities` 会静默废掉整个掩码）；show_plot 尊重 image_results 无视觉开关；0.13 run_r_code 的执行体移到 rworker.R，工具闭包只做分发（多一个 `reset` 参数，描述与提示词按 `run_r_session` 档位分两套） |
-| `R/agent.R` | 系统提示词、[`dairh_new_agent()`](https://gisersqdai.top/daiRH/reference/dairh_new_agent.md) 组装 |
-| `R/mode.R` | 计划/构建模式：`.dairh_set_mode()` 热切换核心（复用同一 state env 重建工具集 + `set_system_prompt`/`set_tools` 原地换，trace 记 `mode` 事件）；`.dairh_plan_dropped_tools` 是计划模式物理裁剪清单；0.12 `.dairh_apply_cfg()` 同一机制用于”保存设置后把工具/提示词类字段原地应用到运行中的会话”（运行时模式优先于配置里的 mode；trace 记 `apply_cfg`） |
-| `R/review.R` | 工具参数 LLM 审查（0.12，`review` 默认关）：pre_tool 钩子 `__dairh_review`，`.dairh_review_sync()` 随 [`dairh_agent_tools()`](https://gisersqdai.top/daiRH/reference/dairh_agent_tools.md) 同步（主对话/子代理/热切换/保存即时应用同一口径）；判定走裸 HTTP 的 Chat Completions（为了硬超时 10 秒，option `daiRH.review_timeout_s` 供测试），**一律 fail-open**：失败/超时/看不懂/协议不支持全放行；回话只认开头是 DENY/拒绝/拦截/禁止 |
-| `R/rworker.R` | 常驻 R 会话（0.13）：`.dairh_r_eval` 求值体（一次性与常驻共用；`setTimeLimit` 到点的 condition 是 simpleError，**没有** `"timeout"` 类，按消息文本认）、`.dairh_rsess_boot` 裸闭包 worker（目录文件协议：`pid`/`<n>.job`/`<n>.out`/`.claim`/`.running`/`boot`，tmp+rename 发布，取编号最小的未处理作业、不假设编号连续）、客户端 `.dairh_rsess_run`（判活 = pid + 创建时间防复用、`boot` 目录创建即选举、看门狗按 pid 强杀）、`.dai_run_r_code` 分发入口与 `.dairh_r_format` |
-| `R/handoff.R` | 结构化交接协议（0.11）：task book（主→子）与 report（子→主）双 schema、progress 进度文件（每子一个，工具每步覆写）、handoff 目录读写、changes 分账 glob/计数（徽章/弹窗合并用）；0.13 `.dairh_handoff_unlink`（重试前删旧报告——文件名拼法只在这里有） |
-| `R/subagent.R` | 子代理委派：单任务薄壳（行为同 0.7）+ `delegate_one` 核心 + tasks 数组调度器（面板\>1 件走 swarm——每子一 callr 进程、并发 `delegate_concurrency`、墙钟 `delegate_wall_s`；控制台串行）+ `dairh_delegate_child_main` 子进程入口（结果走文件）；深度锁 1 层、独立预算、0.10 起批准门随委派继承 + delegate\_\* 跨网关接入面；0.13 `.dairh_swarm_launch` 受监督启动（面板死则子进程随 Job 收走）+ `swarm_live` 登记表、`.dairh_swarm_transient` 瞬时错误判据、子代理 `st$rsess`（按任务 id 另起常驻 R 会话，退出时撤目录）、墙钟下限 option `daiRH.swarm_wall_min` 供测试 |
-| `R/skills.R` | 技能库（约定目录 + read_skill 工具的渐进加载） |
-| `R/compact.R` | 上下文压缩核心（transcript 渲染 / 一次性摘要 / set_turns 重水合 / 预算重置；面板按钮与 CLI /compact 共用）；0.12 `compact_model` 轻量模型接入面（`.dairh_compact_cfg`：换模型即清空思考强度，compact\_\* 三字段走 `.dairh_aux_cfg`；trace 的 compact 事件记 `model`） |
-| `R/history.R` | 历史会话体检（0.12）：[`dairh_history_check()`](https://gisersqdai.top/daiRH/reference/dairh_history_check.md) 只读地逐行过 ellmer 重放校验器；`repair = TRUE` 只修 recorded `version` 类型不对这一类——先备份 `.pre-repair.bak`、修完再校验才落盘，会话里另有问题的整卷跳过。**面板启动时不做任何自动改写**（维护者明确要求不动历史会话）；写回复用 shinychat 的序列化形态 `serializeJSON(digits = 17)`（实测与现存存档逐字节一致） |
-| `R/usage.R` | token 用量日志（[`dairh_client()`](https://gisersqdai.top/daiRH/reference/dairh_client.md) 构造时经 `on_request_start`/`on_request_end` 回调对单漏斗挂点；0.7 起行内含 `duration_s`/`tok_per_s`，并把 rate env 挂 `attr(client,".dairh_rate")` 供面板显示 tok/s；0.9 起行内可选 `reasoning_tokens`——从 `turn@json` 原始响应取明细，未上报时整字段省略——另有 `.dairh_ctx_hot` 压缩提示阈值门；`DAIRH_USAGE_LOG=0` 旁路；测试用 `options(daiRH.usage_dir=)` 换目录） |
-| `R/context.R` | RStudio 编辑器上下文/主会话桥；0.8 项目概览（`.dairh_project_brief`：git 快照 system2 / 目录树两层 / 工作区摘要桥接优先，逐项静默降级，进系统提示 `## 项目概览`） |
-| `R/background.R` | 后台模式：callr 面板子进程、能力桥、孤儿回收 |
-| `R/app_shiny.R` | 面板 UI/CSS/设置 modal；shinychat 接线（chat_ui/chat_server）；0.11 起 gate JS 三 handler（append/clear/replace 原地更新）、`panel_gate_ui` 无条件注册 + 中继惰性启动、变更徽章/弹窗按 token 前缀 glob 合并主账本与子分账、设置页 delegate_concurrency/delegate_wall_s；0.13 `st_gate$gate_dir`（confirm 关时 swarm 停止按钮仍需门目录）、主代理 `rsess` 目录（绝对路径）、onStop 收走 swarm 子进程与常驻 worker、设置页 `run_r_session` 下拉、并发上限 16 |
-| `R/cli.R` | 控制台 CLI（readline 循环 + ellmer 流式回显） |
-| `scripts/` | 维护工具（ascii_escape 转义 / ascii_audit 转义审计 + 其基线 / fix_rd），已 .Rbuildignore |
-| `dev/` | 维护脚本与视觉源素材（make_logo.R 资产生成 / build_site.R 站点重建 / daiRH-character.png 人物立绘），已 .Rbuildignore；logo 与吉祥物全家桶都从这一张源图派生 |
-| `_pkgdown.yml` + `docs/` | 站点配置与产物（docs 提交进 main） |
+| `R/gate.R` | 批准门（0.10）：confirm on 时变更类工具在钩子后、执行前等用户批准——面板走文件协议跨进程（子进程 ⇄ Shiny 主线程——**工具循环实测跑在主线程**，见踩坑表；设了 `mirai::daemons(2)` 不等于在 worker），CLI 走终端 y/n，`gate$ask_fn` 可注入自定义后端；超时自动拒绝（向安全侧失败）。卡片可见区只显文件名+行数，变更内容/完整代码进原生 `<details>` 折叠块（0.11，`_brief`/`_detail`）；决策中继子进程由等待段 3s 探针保活（死亡即重启换卡，句柄存 `relay_box` 环境）；0.13：中继多一个 `what=cancel` 动词（落 `<id>.cancel`），swarm 等待环修墙钟（deadline 是时刻，此前拿已耗秒数比它、恒假）、消费 `.cancel`、瞬时错误重试一次 + 槽位减半退避、`on.exit` 杀子、句柄登记 `swarm_live`；0.14：中继多一个 `what=insert` 动词（busy 期用户消息落 `<id>.insert`，多条以 0x02 字节分隔追加——该字节不会出现在合法 UTF-8 载荷里）、`.dairh_board_card_html`/`.dairh_board_confirm` 任务板确认卡（先落 `<id>.board.json` 供嗅探与审计；主轮停止级联；note 挂 attr 带回修改意见）、swarm 等待环 A 段按 `depends_on` 调度（deps 是序号索引，上游没出报告就不启动下游）、批准等待环与 swarm 环都响应 `main.cancel`（trace 带 scope=“main”） |
+| `R/harness.R` | 注册表、钩子（拦截/参数改写）、硬预算、trace 写入（harness 核心）；0.10 起工具统一通道在钩子后、执行前挂批准门（trace 记 `gate` 字段）；0.14 主轮检查点 `.dairh_main_interrupt_check`（每个工具入口扫一次：读 `main.cancel` → 置 `state$interrupted`，本步与后续工具全走 veto 短路”总结收尾”——与硬预算同形模板；读 `main.insert` → 文本存 `state$interject`，结果组装处以”（用户插话）“拼附言）、`.dairh_flush_insert_file`（轮末 flush：第一条送入、剩余写回文件；state\$interject 的 Content 残留一并兜底）、\`turn_reset\` 检测到新用户轮时清打断位与残留插话（不串轮） \| \| \`R/tools_agent.R\` \| 内置工具（含 \`.dai_path_guard\` 路径限制闸；名单与 harness.R 的 \`.dairh_builtin_tools()\` 保持同步）；run_r_code 子进程带图形预配（\`.dairh_graphics_prelude\`：\*\*Windows 下\*\*掩码默认 \`type="cairo"\` 的 png/jpeg/bmp/tiff——嵌套 callr 链里 GDI 设备无显示环境起不来，实测主会话正常而子进程 unable to start png() device；0.11 追修：mac CI 强制 cairo 开设备不报错也不落盘、同进程平台默认正常，\*\*非 Windows 不动 type\*\*，units=px 与目录预检保留全平台；capabilities 在 base 不在 grDevices，写 \`grDevices::capabilities\` 会静默废掉整个掩码）；show_plot 尊重 image_results 无视觉开关；0.13 run_r_code 的执行体移到 rworker.R，工具闭包只做分发（多一个 \`reset\` 参数，描述与提示词按 \`run_r_session\` 档位分两套）；0.14 新工具 \`swarm\`（任务板：goal + tasks 数组 name/objective/files/depends_on/acceptance，执行体在 subagent.R 的 \`.dairh_swarm_run\`；子代理构建工具集时排除 delegate_task 与 swarm） \| \| \`R/agent.R\` \| 系统提示词、\`dairh_new_agent()\` 组装 \| \| \`R/mode.R\` \| 计划/构建模式：\`.dairh_set_mode()\` 热切换核心（复用同一 state env 重建工具集 + \`set_system_prompt\`/\`set_tools\` 原地换，trace 记 \`mode\` 事件）；\`.dairh_plan_dropped_tools\` 是计划模式物理裁剪清单；0.12 \`.dairh_apply_cfg()\` 同一机制用于"保存设置后把工具/提示词类字段原地应用到运行中的会话"（运行时模式优先于配置里的 mode；trace 记 \`apply_cfg\`） \| \| \`R/review.R\` \| 工具参数 LLM 审查（0.12，\`review\` 默认关）：pre_tool 钩子 \`\_\_dairh_review\`，\`.dairh_review_sync()\` 随 \`dairh_agent_tools()\` 同步（主对话/子代理/热切换/保存即时应用同一口径）；判定走裸 HTTP 的 Chat Completions（为了硬超时 10 秒，option \`daiRH.review_timeout_s\` 供测试），\*\*一律 fail-open\*\*：失败/超时/看不懂/协议不支持全放行；回话只认开头是 DENY/拒绝/拦截/禁止 \| \| \`R/rworker.R\` \| 常驻 R 会话（0.13）：\`.dairh_r_eval\` 求值体（一次性与常驻共用；\`setTimeLimit\` 到点的 condition 是 simpleError，\*\*没有\*\* \`"timeout"\` 类，按消息文本认）、\`.dairh_rsess_boot\` 裸闭包 worker（目录文件协议：\`pid\`/\`\<n\>.job\`/\`\<n\>.out\`/\`.claim\`/\`.running\`/\`boot\`，tmp+rename 发布，取编号最小的未处理作业、不假设编号连续）、客户端 \`.dairh_rsess_run\`（判活 = pid + 创建时间防复用、\`boot\` 目录创建即选举、看门狗按 pid 强杀）、\`.dai_run_r_code\` 分发入口与 \`.dairh_r_format\`；0.14 客户端轮询加 \`cancel_file\`（主轮停止标记命中即放弃等待 + 杀会话重置，返回 status=interrupt——一次性 callr 路径是阻塞调用，不可打断） \| \| \`R/handoff.R\` \| 结构化交接协议（0.11）：task book（主→子）与 report（子→主）双 schema、progress 进度文件（每子一个，工具每步覆写）、handoff 目录读写、changes 分账 glob/计数（徽章/弹窗合并用）；0.13 \`.dairh_handoff_unlink\`（重试前删旧报告——文件名拼法只在这里有） \| \| \`R/subagent.R\` \| 子代理委派：单任务薄壳（行为同 0.7）+ \`delegate_one\` 核心 + tasks 数组调度器（面板\>1 件走 swarm——每子一 callr 进程、并发 \`delegate_concurrency\`、墙钟 \`delegate_wall_s\`；控制台串行）+ \`dairh_delegate_child_main\` 子进程入口（结果走文件）；深度锁 1 层、独立预算、0.10 起批准门随委派继承 + delegate\_\* 跨网关接入面；0.13 \`.dairh_swarm_launch\` 受监督启动（面板死则子进程随 Job 收走）+ \`swarm_live\` 登记表、\`.dairh_swarm_transient\` 瞬时错误判据、子代理 \`st\$rsess`（按任务 id 另起常驻 R 会话，退出时撤目录）、墙钟下限 option`daiRH.swarm_wall_min`供测试；0.14`.dairh_swarm_run`蜂群工具执行体（board 归一 → 校验[重名/引用/环] → 文件归属重叠 → 任务板确认 → 依赖执行 → 复盘指令带剩余轮数；`state\$swarm_rounds\` 会话级计数、\`swarm_max_rounds\` 封顶），taskbook 把 files/acceptance 并进 deliverable（子代理看得见该写什么文件、按什么验收） \| \| \`R/skills.R\` \| 技能库（约定目录 + read_skill 工具的渐进加载） \| \| \`R/compact.R\` \| 上下文压缩核心（transcript 渲染 / 一次性摘要 / set_turns 重水合 / 预算重置；面板按钮与 CLI /compact 共用）；0.12 \`compact_model\` 轻量模型接入面（\`.dairh_compact_cfg\`：换模型即清空思考强度，compact\_\* 三字段走 \`.dairh_aux_cfg\`；trace 的 compact 事件记 \`model\`） \| \| \`R/history.R\` \| 历史会话体检（0.12）：\`dairh_history_check()\` 只读地逐行过 ellmer 重放校验器；\`repair = TRUE\` 只修 recorded \`version\` 类型不对这一类——先备份 \`.pre-repair.bak\`、修完再校验才落盘，会话里另有问题的整卷跳过。\*\*面板启动时不做任何自动改写\*\*（维护者明确要求不动历史会话）；写回复用 shinychat 的序列化形态 \`serializeJSON(digits = 17)\`（实测与现存存档逐字节一致） \| \| \`R/usage.R\` \| token 用量日志（\`dairh_client()\` 构造时经 \`on_request_start\`/\`on_request_end\` 回调对单漏斗挂点；0.7 起行内含 \`duration_s\`/\`tok_per_s\`，并把 rate env 挂 \`attr(client,".dairh_rate")\` 供面板显示 tok/s；0.9 起行内可选 \`reasoning_tokens\`——从 \`turn@json\` 原始响应取明细，未上报时整字段省略——另有 \`.dairh_ctx_hot\` 压缩提示阈值门；\`DAIRH_USAGE_LOG=0\` 旁路；测试用 \`options(daiRH.usage_dir=)\` 换目录） \| \| \`R/context.R\` \| RStudio 编辑器上下文/主会话桥；0.8 项目概览（\`.dairh_project_brief\`：git 快照 system2 / 目录树两层 / 工作区摘要桥接优先，逐项静默降级，进系统提示 \`## 项目概览\`） \| \| \`R/background.R\` \| 后台模式：callr 面板子进程、能力桥、孤儿回收 \| \| \`R/app_shiny.R\` \| 面板 UI/CSS/设置 modal；shinychat 接线（chat_ui/chat_server）；0.11 起 gate JS 三 handler（append/clear/replace 原地更新）、\`panel_gate_ui\` 无条件注册 + 中继惰性启动、变更徽章/弹窗按 token 前缀 glob 合并主账本与子分账、设置页 delegate_concurrency/delegate_wall_s；0.13 \`st_gate\$gate_dir`（confirm 关时 swarm 停止按钮仍需门目录）、主代理`rsess`目录（绝对路径）、onStop 收走 swarm 子进程与常驻 worker、设置页`run_r_session`下拉、并发上限 16；0.14 status→idle 的 flush observer（送入排队消息 + 把当前中继 URL 重发前端）、启动 5 秒后台预热中继、聊天流下方"停止本轮"按钮 + busy 期回车排队/插话的 JS 补丁（busy 判定用`shiny:busy`/`shiny:idle`事件——覆盖整个同步工具循环，比猜 shinychat 按钮类名稳）、设置页`swarm_max_rounds`| |`R/cli.R`| 控制台 CLI（readline 循环 + ellmer 流式回显）；0.14`/swarm \<目标\>`（目标整行经系统提示词走任务板流程，与面板同语义） | |`scripts/`| 维护工具（ascii_escape 转义 / ascii_audit 转义审计 + 其基线 / fix_rd），已 .Rbuildignore | |`dev/`| 维护脚本与视觉源素材（make_logo.R 资产生成 / build_site.R 站点重建 / daiRH-character.png 人物立绘），已 .Rbuildignore；logo 与吉祥物全家桶都从这一张源图派生 | |`\_pkgdown.yml`+`docs/\` |
 
 ## 常用流程
 
@@ -175,7 +157,7 @@ CLI（[`dairh_cli()`](https://gisersqdai.top/daiRH/reference/dairh_cli.md)）。
 #    已安装旧版——0.4 曾因此假红；不要加 --vanilla，C locale 下中文断言两侧
 #    编码表征不一致会出假红）。注意 test_local 管不到 callr 子进程——跨进程
 #    E2E 测的是已安装包，见踩坑表"子进程里跑的是已安装的包"）。
-#    本地基线（0.13）：234 个 test_that / 1240 条断言，FAIL 0 | WARN 0
+#    本地基线（0.14）：246 个 test_that / 1316 条断言，FAIL 0 | WARN 0
 Rscript -e "testthat::test_local('<包目录>')"
 
 # 2) 装 CI 同参数的本地 R CMD check 门（0.5.1 之前缺这道门发生过：
@@ -465,6 +447,102 @@ worker；③杀进程后要等它真的退出再撤目录——删除挂起
 验证走 `R CMD check`，或先装到临时库再把临时库放到
 [`.libPaths()`](https://rdrr.io/r/base/libPaths.html) 最前 （CI 的 check
 从源码安装，不受影响）。
+
+**R 的 [`{}`](https://rdrr.io/r/base/Paren.html)
+块内语句分隔靠换行，逗号是语法错误（0.14 实测）**：给
+`if (...) { "..." , "..." }` 这类提示词列表追加元素时顺手写了逗号，parse
+报 `unexpected ','`，报错定位还落在长字符串行尾。`{` 块内表达式之间只
+换行；逗号只属于 `c(...)` 与函数参数。
+
+**拓扑排序的收尾轮会误报环（0.14 实测）**：Kahn 式”每轮完成当前无依赖者”
+的实现，若退出条件只看本轮 `prog`，全图完成后的**最后一轮** `prog=FALSE`
+会被当成环——`if (all(done)) break` 必须放在 `prog`
+判定之前。单测与端到端 两处都钉住了这个行为。
+
+**shinychat 0.5 busy 期锁的是”提交”不是编辑器（0.14 探明）**：JS
+提交回调 以 `inputDisabled` 硬闸（Enter/发送按钮/程序化
+`update_chat_user_input` 三 条路全丢），无公共开关，CSS
+无能为力；`chat_server` 会无条件下发 `update_cancel`
+打开取消通道——Esc/Cancel 对模型流式响应段即时有效，工具
+执行段不可达。busy 判定别去猜它的按钮类名，用 `shiny:busy`/`shiny:idle`
+事件（覆盖整个同步工具循环）；工具段的用户消息必须走文件 + 中继（见
+`R/gate.R` 头注）。
+
+**testthat 的 helper 按文件名字母序可见（0.14 实测）**：所有 test-\*.R
+被 source 进同一环境，但**按字母序**——`test-swarm-board.R` 排在
+`test-swarm.R` 之前，里面用 `.swarm_mock` 会 object not found。跨文件
+helper 放 `helper.R`（最先 source），或直接追加进定义它的已有文件。
+
+**Shiny 1.14 的 `addCustomMessageHandler` 拒绝零参 handler（0.14
+实测）**： `Shiny.addCustomMessageHandler('x', function() {...})`
+在注册时就被抛 “handler must be a function that takes one
+argument.”——同一个 `<script>`
+块里**排在它后面的语句全部不再执行**，而错误只进浏览器 console（面板
+stderr 看不到）。0.14 的前端补丁因此整块失效（停止按钮永隐、回车不拦、
+无气泡），排在它**前面**的单参 handler 却照常注册、消息照常到达——
+“半执行状态”的假象非常迷惑（服务端自定义消息有值、其余全无）。规矩：
+所有 custom message handler 一律写 `function(msg)`；排查面板前端问题先看
+浏览器 console，或用 browser-use 直连面板 evaluate 分段重放定位。
+**同族坑——DOM 时序**：脚本块在 UI
+渲染流里同步执行，`const el = getElementById(...)`
+在目标元素渲染**之前**会把 null 缓存住，之后所有 `if (el)` 分支全跳过
+（实测：按钮移到脚本块之后渲染，显隐整体失效）。规矩：抓元素放在
+函数调用时现取，不缓存顶层 const；点击类用 document 事件委托。
+
+**busy 信号别用 `shiny:busy/idle`（0.14
+实测）**：它按”每个计算任务”翻转——
+模型流式响应期间主线程在泵事件，面板定时器（变更徽章 2s、待发提示
+400ms） 每个 tick 都会瞬间
+busy→idle，挂在它上面的显隐逻辑一闪一闪。轮次的可靠 信号是 shinychat 的
+`chat_mod$status()`（整轮 streaming 不间断），由服务端
+推自定义消息给前端。显隐若必须改变布局，用 `visibility` 而非 `display`
+（占位不变，不会把输入框顶得上下跳）。
+
+**ellmer 的 tool 参数数组会被塌成 data.frame、依赖列整体字符串化（0.14
+实测）**： 模型传 `depends_on: []` 与 `["a","b"]`
+混排后，参数对象里拿到的是 deparse
+残渣字符串（`"character(0)"`、`'c("a", "b")'`）——校验器用 `%in%`
+逐元素比对时整串必然不在名单里，“无依赖”和”合法依赖”全被判非法。
+三层规范化（嵌套 list 摊平 → deparse 壳剥除 + 引号清理 → 逗号兼容拆分）
+在归一化与校验两侧都做（`.dairh_swarm_flat_names`），测试钉住残渣形态。
+
+**固定条多卡堆叠会被面板裁掉（0.14
+实测）**：批准卡/任务板卡/进度卡都注在 聊天流下方的
+`#gate_bar`，无高度上限时超出视口的卡直接不可达（用户”下拉 不了”）。给它
+`max-height + overflow-y:auto`（内部滚动），并让 append handler 把新卡
+`scrollIntoView`——新卡一出现就滚到眼前。
+
+**卡片通道（panel_gate_ui）的 onStop 竞态（0.14 实测）**：通道引用是
+“最后连接者生效”的全局，浏览器重连时**新连接先注册、旧会话的 onStop 后
+触发**——旧 onStop 直接 `panel_gate_ui <- NULL` 会把新会话的通道整个
+清空，之后批准卡/任务板卡/进度卡全部静默丢失（用户看不到确认卡、模型报
+“等待确认超时”）。修：注册按 session token
+分账（`panel_gate_ui_by_token`， 读取走
+`.dairh_gate_ui_for(dir)`），onStop 只清自己 token 的条目、旧全局
+字段仅在仍指向自己时清。
+
+**`paste0` 遇向量参数会逐元素回收（0.14 实测，连环双 Bug 之一）**：
+`.dairh_board_card_html()` 的模板里 `..., ov, rows, ...` 直接把长度 =
+任务数 的 `rows` 放进 `paste0`——R 的 paste0
+对向量参数返回**逐元素**的字符向量， 3 个任务就产出 3 张**同
+data-gate-id** 的完整卡片，jsonlite 序列化成 `{"html": [...]}`
+数组、前端 append 再叠 N 份（实测”三份同 id 卡”的真因， 并非服务端 clear
+失效）。规矩：HTML 模板函数返回值必须是长度 1—— 多行拼接一律
+`paste(rows, collapse = "")`（同文件 `.dairh_swarm_card_html()`
+是范本）；防御性的 `length(html) == 1L` 断言进测试。
+
+**[`shiny::HTML()`](https://rstudio.github.io/htmltools/reference/HTML.html)
+对字符向量用空格拼接、没有换行（0.14 实测，连环双 Bug 之
+二）**：实测渲染出的 script `newlines = 0`——JS 里一行 `//` 注释会把后面
+整段代码吃成 SyntaxError，花括号未闭合，同块内所有 handler
+一个都注册不上 （三个卡片 handler
+全灭、停止按钮永隐、回车不拦——错误只进浏览器 console）。
+规矩：`shiny::tags$script(shiny::HTML(paste(c(...), collapse = "\n")))`；
+说明性注释写在 R 侧 `#`，绝不写进 JS 字符串；append handler 对
+`msg.html`
+做标量归一化（`Array.isArray ? join('') : String(...)`）防数组入参；
+测试渲染真实 UI、断言每个 script 含换行且无 `//` 注释（有 V8 就再
+`new Function` 校验零 SyntaxError）。
 
 ## 发布清单
 

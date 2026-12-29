@@ -59,6 +59,7 @@ reference:
     - dairh_agent_tools
     - dairh_client
     - dairh_list_models
+    - dairh_board_confirm
   - title: 本地网关（magpie）
     desc: >
       把 daiRH 登记到 magpie 本地网关的 Agent 页；provider 选 magpie 时网关地址自动发现。

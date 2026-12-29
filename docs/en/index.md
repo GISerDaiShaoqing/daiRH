@@ -34,8 +34,19 @@ survive between calls — a typical six-snippet task measured about 3.5×
 faster), the parallel swarm gets a **Stop** button, retries transient
 failures once with automatic back-off, and runs four tasks at a time by
 default; the delegation wall clock, which had never fired since its
-introduction, now works. Chinese speaker? The [main documentation is in
-Chinese](https://gisersqdai.top/daiRH/).
+introduction, now works. Since 0.14, you can **talk back while the agent
+works**: press Enter during a busy turn and the message rides the
+decision relay to the next tool boundary (surfaced as a user note inside
+the tool result), or queues up and is sent automatically when the turn
+ends. A **Stop this turn** button brakes the tool phase (long-running
+code also tears down the persistent session), and Esc interrupts the
+streaming phase natively. And `/swarm` turns one goal into a **task
+board** — the model plans tasks with dependencies and file ownership,
+you confirm or annotate the board on an inline card, execution fans out
+by dependency order with the same concurrency/back-off/stop
+infrastructure, and a bounded **review round** lets the model fill gaps
+before wrapping up (`swarm_max_rounds`, default 2). Chinese speaker? The
+[main documentation is in Chinese](https://gisersqdai.top/daiRH/).
 
 ## Install
 

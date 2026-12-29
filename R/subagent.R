@@ -80,7 +80,8 @@
   if (!is.null(state) && !is.null(state$trace_file)) {
     sub_state$trace_file <- state$trace_file
   }
-  tools <- dairh_agent_tools(cfg, state = sub_state, exclude = "delegate_task")
+  tools <- dairh_agent_tools(cfg, state = sub_state,
+    exclude = c("delegate_task", "swarm"))
 
   t0 <- Sys.time()
   res <- tryCatch({
@@ -198,7 +199,7 @@
 # \u6BCF\u5B50\u4E00 callr \u8FDB\u7A0B\uFF08\u5B50\u5165\u53E3 dairh_delegate_child_main\uFF0C\u7ED3\u679C\u8D70\u6587\u4EF6\uFF09\uFF1B
 # \u5E76\u53D1\u69FD\u4F4D delegate_concurrency\uFF08\u9ED8\u8BA4 4\uFF0C0.13 \u8D77\uFF1B\u672C\u5730\u6A21\u578B\u541E\u5410\u4F1A\u88AB\u5E76\u53D1\u644A\u8584\uFF09\uFF1B
 # \u7B49\u5F85\u73AF .dairh_swarm_wait \u5728 gate.R\uFF08\u590D\u7528\u76F4\u8FDE\u67B6\u6784\uFF1A\u6587\u4EF6\u534F\u8BAE + \u6D88\u606F\u6CE8\u5165\uFF09\u3002
-.dairh_delegate_swarm <- function(tks, cfg, state) {
+.dairh_delegate_swarm <- function(tks, cfg, state, deps = NULL, goal = "") {
   handoff <- state$handoff_dir %||% .dairh_handoff_dir_default()
   state$handoff_dir <- handoff
   con <- .dairh_swarm_int(cfg$delegate_concurrency, 4L)
@@ -213,12 +214,23 @@
       Sys.getpid()))
   subs <- lapply(seq_along(tks), function(i) {
     id <- paste0(delegation_id, "-", i)
+    # 0.14 \u4EFB\u52A1\u677F\u7684\u6587\u4EF6\u5F52\u5C5E/\u9A8C\u6536\u6807\u51C6\u5E76\u8FDB deliverable\uFF08\u5B50\u4EE3\u7406\u770B\u5F97\u5230\u81EA\u5DF1\u8BE5
+    # \u5199\u54EA\u4E9B\u6587\u4EF6\u3001\u6309\u4EC0\u4E48\u6807\u51C6\u9A8C\u6536\uFF09\uFF1Bdelegate_task \u8001\u8DEF\u5F84\u65E0\u8FD9\u4E9B\u5B57\u6BB5\uFF0C\u4E0D\u53D8\u3002
+    extra <- c(
+      if (length(tks[[i]]$files)) sprintf(
+        "\u9700\u8981\u5199\u5165\u7684\u6587\u4EF6\uFF08\u76F8\u5BF9\u9879\u76EE\u6839\uFF09\uFF1A%s",
+        paste(as.character(tks[[i]]$files), collapse = ", ")),
+      if (length(tks[[i]]$acceptance) && nzchar(tks[[i]]$acceptance)) sprintf(
+        "\u9A8C\u6536\u6807\u51C6\uFF1A%s", tks[[i]]$acceptance))
     tb <- .dairh_taskbook_new(id, tks[[i]]$objective, tks[[i]]$context,
-      tks[[i]]$constraints, tks[[i]]$deliverable)
+      tks[[i]]$constraints,
+      trimws(paste(c(tks[[i]]$deliverable %||% "", extra), collapse = "\n")))
     cf <- sub("\\.jsonl$", paste0("-", id, ".jsonl"), base_changes)
     .dairh_handoff_write(handoff, "taskbook", id, tb)
     list(id = id, tb = tb, changes_file = cf,
       progress_file = file.path(handoff, paste0(id, ".progress.json")),
+      deps = if (!is.null(deps) && length(deps) >= i)
+        as.integer(deps[[i]]) else integer(0),
       proc = NULL, report = NULL)
   })
   t0 <- Sys.time()
@@ -231,6 +243,7 @@
     delegation_id = delegation_id,
     tasks = length(subs),
     concurrency = con,
+    goal = .dai_clip(goal, 200),
     task = .dai_clip(paste(vapply(tks, function(t) t$objective, ""), collapse = " | "), 400)
   ))
   # \u63A5\u4F4F\u7B49\u5F85\u73AF\u7684\u8FD4\u56DE\u503C\uFF08\u5217\u8868\u62F7\u8D1D\u8BED\u4E49\uFF1A\u73AF\u5185\u586B\u597D\u7684 proc/report
@@ -239,7 +252,9 @@
     cfg = cfg)
   cancelled <- isTRUE(attr(subs, "dairh_cancelled"))
   wall_hit <- isTRUE(attr(subs, "dairh_wall_hit"))
+  main_cancelled <- isTRUE(attr(subs, "dairh_main_cancelled"))
   attr(subs, "dairh_cancelled") <- NULL
+  attr(subs, "dairh_main_cancelled") <- NULL
   attr(subs, "dairh_wall_hit") <- NULL
   dur <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
   ok_n <- sum(vapply(subs, function(s) {
@@ -254,7 +269,7 @@
     delegation_id = delegation_id,
     duration_s = round(dur, 3),
     ok_tasks = ok_n,
-    stopped = if (cancelled) "cancel" else if (wall_hit) "wall" else "",
+    stopped = if (main_cancelled) "main" else if (cancelled) "cancel" else if (wall_hit) "wall" else "",
     result = .dai_clip(sprintf("%d/%d", ok_n, length(subs)), 400)
   ))
   lost <- if (cancelled) {
@@ -273,11 +288,14 @@
     }
   }, "")
   n_all <- length(subs)
+  # 0.14 \u4E3B\u8F6E\u7EA7\u8054\u53D6\u6D88\u4E0E\u59D4\u6D3E\u7EA7\u53D6\u6D88\u5206\u5F00\u63AA\u8F9E\uFF1A\u70B9\u7684\u662F\u4E3B\u8F6E"\u505C\u6B62"\u8FD8\u662F\u5361\u7247\u4E0A\u7684
+  # "\u505C\u6B62"\uFF0C\u6536\u5C3E\u6587\u672C\u90FD\u8BF4\u6E05\u695A\u3002
+  cword <- if (main_cancelled) "\u4E3B\u8F6E" else "\u5E76\u884C\u59D4\u6D3E"
   prefix <- if (cancelled && ok_n == 0L) {
-    "FAIL: \u5E76\u884C\u59D4\u6D3E\u88AB\u7528\u6237\u7EC8\u6B62\uFF0C\u6CA1\u6709\u5B50\u4EFB\u52A1\u5B8C\u6210\u3002\n\n"
+    sprintf("FAIL: %s\u88AB\u7528\u6237\u7EC8\u6B62\uFF0C\u6CA1\u6709\u5B50\u4EFB\u52A1\u5B8C\u6210\u3002\n\n", cword)
   } else if (cancelled) {
-    sprintf("OK: \u5E76\u884C\u59D4\u6D3E\u88AB\u7528\u6237\u7EC8\u6B62\uFF0C\u5DF2\u5B8C\u6210 %d/%d\uFF08\u7528\u65F6 %.1f \u79D2\uFF09\uFF0C\u5176\u4F59\u5DF2\u505C\u6B62\u3002\n\n",
-      ok_n, n_all, dur)
+    sprintf("OK: %s\u88AB\u7528\u6237\u7EC8\u6B62\uFF0C\u5DF2\u5B8C\u6210 %d/%d\uFF08\u7528\u65F6 %.1f \u79D2\uFF09\uFF0C\u5176\u4F59\u5DF2\u505C\u6B62\u3002\n\n",
+      cword, ok_n, n_all, dur)
   } else if (wall_hit && ok_n == 0L) {
     sprintf("FAIL: \u5E76\u884C\u59D4\u6D3E\u8D85\u8FC7\u5899\u949F %d \u79D2\u88AB\u7EC8\u6B62\uFF0C\u6CA1\u6709\u5B50\u4EFB\u52A1\u5B8C\u6210\u3002\u8BF7\u628A\u4EFB\u52A1\u62C6\u5C0F\uFF0C\u6216\u63D0\u9AD8 delegate_wall_s\u3002\n\n",
       wall)
@@ -300,6 +318,164 @@
     "\\b5[0-9]{2}\\b|connection (reset|refused)|temporarily unavailable|",
     "service unavailable|ECONNRESET|ECONNREFUSED"),
     txt, ignore.case = TRUE, perl = TRUE)
+}
+
+# ---- /swarm \u4EFB\u52A1\u677F\uFF080.14\uFF09--------------------------------------------------
+# 0.14 \u4F9D\u8D56/\u6587\u4EF6\u6570\u7EC4\u7684\u4E09\u5C42\u89C4\u8303\u5316\uFF1A\u5D4C\u5957 list \u644A\u5E73 \u2192 deparse \u58F3\u5265\u9664
+# \uFF08c("a", "b") / character(0)\u2014\u2014\u53C2\u6570\u88AB\u584C\u6210 data.frame \u540E\u6DF7\u5408\u957F\u5EA6\u5217\u4F1A\u6574\u4F53
+# \u5B57\u7B26\u4E32\u5316\uFF0C\u5B9E\u6D4B\u4E09\u8F6E\uFF1B\u76F4\u63A5 %in% \u4F1A\u628A\u6574\u4E32\u5F53\u6210\u4E00\u4E2A\u540D\u5B57\uFF09\u2192 \u9017\u53F7\u5B57\u7B26\u4E32
+# \u517C\u5BB9\u62C6\u5206\u3002
+.dairh_swarm_flat_names <- function(x) {
+  if (is.list(x)) x <- unlist(x)
+  x <- as.character(x %||% character(0))
+  x <- x[!x %in% c("character(0)", "NULL", "c()", "list()",
+    "NA", "NA_character_")]
+  flat <- character(0)
+  for (el in x) {
+    el <- trimws(el)
+    if (startsWith(el, "c(") && endsWith(el, ")")) {
+      el <- substr(el, 3L, nchar(el) - 1L)
+    }
+    parts <- if (grepl(",", el, fixed = TRUE))
+      trimws(unlist(strsplit(el, ",", fixed = TRUE))) else el
+    for (p in parts) {
+      p <- trimws(p)
+      p <- sub("^[\"']+", "", p)
+      p <- sub("[\"']+$", "", p)
+      flat <- c(flat, p)
+    }
+  }
+  flat[nzchar(flat)]
+}
+# swarm \u5DE5\u5177\u7684\u4EFB\u52A1\u9879\u5B57\u6BB5\uFF1Aname/objective/files/depends_on/acceptance\u3002
+# name \u7F3A\u7701 t<i>\uFF1Bdepends_on \u5F15\u7528\u4EFB\u52A1\u540D\uFF08\u4E0A\u6E38\u51FA\u62A5\u544A\u5373\u53EF\u542F\u52A8\uFF0Cfailed \u4E5F\u7B97
+# \u7EC8\u6001\u2014\u2014\u4E0B\u6E38\u81EA\u884C\u9762\u5BF9\uFF09\uFF1Bfiles \u662F\u672C\u4EFB\u52A1\u8981\u5199\u7684\u6587\u4EF6\uFF08\u76F8\u5BF9\u9879\u76EE\u6839\uFF0C\u7528\u4E8E\u91CD\u53E0
+# \u8B66\u793A\uFF09\uFF1Bacceptance \u662F\u9A8C\u6536\u6807\u51C6\uFF1Bname/depends_on \u4E5F\u63A5\u53D7\u9017\u53F7\u5206\u9694\u5B57\u7B26\u4E32\u3002
+.dairh_swarm_board_normalize <- function(tasks) {
+  if (is.null(tasks) || length(tasks) == 0L) return(list())
+  els <- if (is.data.frame(tasks)) {
+    lapply(seq_len(nrow(tasks)), function(i) as.list(tasks[i, ]))
+  } else if (is.list(tasks)) tasks
+  else return(list())
+  out <- list()
+  for (el in els) {
+    if (is.null(el)) next
+    el <- as.list(el)
+    obj <- trimws(paste(as.character(el$objective %||% ""), collapse = "\n"))
+    if (!nzchar(obj)) next
+    nm <- trimws(paste(as.character(el$name %||% ""), collapse = " "))
+    # files \u8D70\u4E0E depends_on \u540C\u6B3E\u4E09\u5C42\u89C4\u8303\u5316\uFF08\u5D4C\u5957 list \u644A\u5E73 + deparse \u6B8B\u6E23
+    # \u8FC7\u6EE4 + \u9017\u53F7\u517C\u5BB9\u62C6\u5206\uFF09\uFF0C\u5B9E\u6D4B data.frame \u584C\u7F29\u4F1A\u628A\u6DF7\u5408\u957F\u5EA6\u5217\u6574\u4F53\u5B57\u7B26\u4E32\u5316
+    fls <- .dairh_swarm_flat_names(el$files)
+    fls <- fls[nzchar(fls)]
+    dps <- .dairh_swarm_flat_names(el$depends_on)
+    out <- c(out, list(list(
+      name = if (nzchar(nm)) nm else sprintf("t%d", length(out) + 1L),
+      objective = obj,
+      files = fls,
+      depends_on = dps,
+      acceptance = trimws(paste(as.character(el$acceptance %||% ""), collapse = "\n"))
+    )))
+  }
+  out
+}
+
+# \u6821\u9A8C\uFF1A\u65E0\u91CD\u540D\u3001depends_on \u5F15\u7528\u5B58\u5728\u3001\u65E0\u73AF\u3002\u8FD4\u56DE list(error, deps)\u2014\u2014deps
+# \u662F\u6309\u5E8F\u53F7\u7D22\u5F15\u7684\u4F9D\u8D56\u5217\u8868\uFF1B\u73AF\u68C0\u6D4B O(n^2)\uFF08\u4EFB\u52A1\u6570\u6709\u4E0A\u9650\uFF0C\u8DB3\u591F\uFF09\u3002
+.dairh_swarm_board_check <- function(board) {
+  nms <- vapply(board, function(t) t$name, "")
+  if (anyDuplicated(nms)) {
+    return(list(error = sprintf("\u4EFB\u52A1\u540D\u6709\u91CD\u590D\uFF1A%s",
+      paste(unique(nms[duplicated(nms)]), collapse = ", "))))
+  }
+  deps <- vector("list", length(board))
+  for (i in seq_along(board)) {
+    # \u6821\u9A8C\u4FA7\u540C\u6837\u7684\u9632\u5FA1\uFF1A\u89C4\u8303\u5316\u4F9D\u8D56\uFF08\u7A7A\u4F9D\u8D56\u653E\u884C\u3001\u591A\u5143\u7D20\u9010\u4E2A\u6821\u9A8C\uFF09
+    d <- .dairh_swarm_flat_names(board[[i]]$depends_on)
+    if (length(d) && !all(d %in% nms)) {
+      return(list(error = sprintf("\u4EFB\u52A1 %s \u7684 depends_on \u5F15\u7528\u4E86\u4E0D\u5B58\u5728\u7684\u4EFB\u52A1\u540D\uFF1A%s",
+        nms[[i]], paste(setdiff(d, nms), collapse = ", "))))
+    }
+    deps[[i]] <- match(d, nms)
+  }
+  n <- length(board)
+  done <- logical(n)
+  for (iter in seq_len(n)) {
+    if (all(done)) break
+    prog <- FALSE
+    for (i in seq_len(n)) {
+      if (done[[i]]) next
+      if (all(done[deps[[i]]])) {
+        done[[i]] <- TRUE
+        prog <- TRUE
+      }
+    }
+    if (!prog) {
+      return(list(error = "depends_on \u5B58\u5728\u73AF\uFF08\u6392\u4E0D\u51FA\u542F\u52A8\u987A\u5E8F\uFF09\uFF0C\u8BF7\u8C03\u6574\u4F9D\u8D56\u540E\u91CD\u65B0\u8C03\u7528 swarm\u3002"))
+    }
+  }
+  list(error = NULL, deps = deps)
+}
+
+# \u6587\u4EF6\u5F52\u5C5E\u91CD\u53E0\u6E05\u5355\uFF1A\u540C\u4E00\u6587\u4EF6\u88AB\u591A\u4E2A\u4EFB\u52A1\u58F0\u660E\u8981\u5199 \u2192 \u5E76\u53D1\u5199\u53EF\u80FD\u4E92\u76F8\u8986\u76D6
+.dairh_swarm_files_overlap <- function(board) {
+  f2t <- list()
+  for (t in board) for (f in t$files) f2t[[f]] <- c(f2t[[f]], t$name)
+  unname(vapply(names(f2t)[lengths(f2t) > 1L], function(f)
+    sprintf("%s\uFF08%s\uFF09", f, paste(f2t[[f]], collapse = "\u3001")), ""))
+}
+
+# ---- /swarm \u5DE5\u5177\u6267\u884C\u4F53\uFF080.14\uFF09----------------------------------------------
+# \u4E3B\u4EE3\u7406\u8C03\u7814\u540E\u4EA7\u51FA\u4EFB\u52A1\u677F\u8C03\u7528\u672C\u5DE5\u5177\uFF1A\u6821\u9A8C \u2192 \u9762\u677F\u4EFB\u52A1\u677F\u786E\u8BA4\u5361\uFF08\u65E0\u6761\u4EF6\u786E\u8BA4\uFF0C
+# \u4E0D\u968F\u6279\u51C6\u95E8\u5F00\u5173\uFF1B"\u53D6\u6D88\u5E76\u9644\u8A00"= \u4FEE\u6539\u610F\u89C1\uFF0C\u4E3B\u4EE3\u7406\u6309\u610F\u89C1\u91CD\u65B0\u89C4\u5212\uFF09\u2192 \u4F9D\u8D56
+# \u8C03\u5EA6\u6267\u884C\uFF08\u590D\u7528 .dairh_delegate_swarm / .dairh_swarm_wait\uFF09\u2192 \u6C47\u603B\u5E26\u590D\u76D8
+# \u6307\u4EE4\uFF08\u5269\u4F59\u8F6E\u6570\u7531 cfg$swarm_max_rounds \u4E0E state$swarm_rounds \u8BA1\uFF09\u3002
+.dairh_swarm_run <- function(goal, tasks, cfg = dairh_config_get(), state = NULL) {
+  if (!is.null(state) && identical(state$tag, "sub")) {
+    return("FAIL: \u5B50\u4EE3\u7406\u4E0D\u80FD\u53D1\u8D77\u8702\u7FA4\uFF08\u4EC5\u652F\u6301\u4E00\u5C42\u59D4\u6D3E\uFF09\u3002")
+  }
+  goal <- trimws(paste(as.character(goal), collapse = "\n"))
+  board <- .dairh_swarm_board_normalize(tasks)
+  if (!length(board)) {
+    return("FAIL: tasks \u4E0D\u80FD\u4E3A\u7A7A\uFF0C\u6BCF\u9879\u81F3\u5C11\u8981\u7ED9 objective\uFF08\u505A\u4EC0\u4E48\uFF09\u3002")
+  }
+  if (!nzchar(goal)) return("FAIL: goal\uFF08\u8702\u7FA4\u603B\u76EE\u6807\uFF09\u4E0D\u80FD\u4E3A\u7A7A\u3002")
+  chk <- .dairh_swarm_board_check(board)
+  if (!is.null(chk$error)) {
+    return(paste0("FAIL: \u4EFB\u52A1\u677F\u6821\u9A8C\u672A\u901A\u8FC7\uFF1A", chk$error))
+  }
+  overlap <- .dairh_swarm_files_overlap(board)
+  max_rounds <- .dairh_swarm_int(cfg$swarm_max_rounds, 2L)
+  # \u8F6E\u6570\u53EA\u5728\u771F\u6B63\u6267\u884C\u65F6\u6D88\u8017\uFF1A\u786E\u8BA4\u5361\u6807\u9898\u5148\u7528 next_round \u9884\u89C8\uFF0C\u8D85\u65F6/\u53D6\u6D88/
+  # \u9644\u8A00\u91CD\u65B0\u89C4\u5212\u90FD\u4E0D\u70E7\u8F6E\uFF08\u5B9E\u6D4B\uFF1A\u9996\u8F6E\u8D85\u65F6\u672A\u6267\u884C\uFF0C\u6B21\u8F6E\u786E\u8BA4\u5361\u5DF2\u663E\u793A 2/2
+  # \u5BFC\u81F4\u65E0\u6CD5\u590D\u76D8\uFF09\u3002
+  next_round <- as.integer(state$swarm_rounds %||% 0L) + 1L
+  left_now <- max(0L, max_rounds - next_round)
+  if (isTRUE(state$panel_session)) {
+    dec <- .dairh_board_confirm(state, board, goal, overlap,
+      round_label = sprintf("\u8702\u7FA4\u7B2C %d/%d \u8F6E", next_round, max_rounds))
+    if (isTRUE(attr(dec, "main_interrupted"))) {
+      .dairh_main_interrupt_mark(state, source = "relay")
+      return("FAIL: \uFF08\u7528\u6237\u5DF2\u505C\u6B62\u672C\u8F6E\uFF09\u4EFB\u52A1\u677F\u786E\u8BA4\u88AB\u505C\u6B62\uFF0C\u8BF7\u603B\u7ED3\u5F53\u524D\u8FDB\u5C55\u5E76\u6536\u5C3E\u3002")
+    }
+    if (!identical(dec, "allow")) {
+      note <- as.character(attr(dec, "note") %||% "")
+      why <- if (identical(dec, "timeout")) "\u4EFB\u52A1\u677F\u7B49\u5F85\u786E\u8BA4\u8D85\u65F6" else "\u7528\u6237\u53D6\u6D88\u4E86\u4EFB\u52A1\u677F"
+      return(paste0("FAIL: ", why,
+        if (nzchar(note)) sprintf("\uFF08\u7528\u6237\u610F\u89C1\uFF1A%s\uFF09", note) else "",
+        "\u3002\u8BF7\u6309\u4E0A\u8FF0\u610F\u89C1\u8C03\u6574\u4EFB\u52A1\u62C6\u5206\u540E\u91CD\u65B0\u8C03\u7528 swarm\uFF1B\u82E5\u610F\u89C1\u662F\u6536\u5C3E\u4FE1\u53F7\uFF0C\u8BF7\u76F4\u63A5\u603B\u7ED3\u4EA4\u4ED8\u3002"))
+    }
+  }
+  # \u8FD9\u91CC\u624D\u6D88\u8017\u8F6E\u6570\uFF1A\u786E\u8BA4\u901A\u8FC7\u3001\u5373\u5C06\u6267\u884C
+  used <- next_round
+  left <- left_now
+  if (!is.null(state)) state$swarm_rounds <- used
+  res <- .dairh_delegate_swarm(board, cfg, state, deps = chk$deps, goal = goal)
+  paste0(res, "\n\n---- \u590D\u76D8\uFF08\u8702\u7FA4\u7B2C ", used, "/", max_rounds, " \u8F6E\uFF09----\n",
+    if (left > 0L) sprintf(
+      "\u8BF7\u5BF9\u7167\u603B\u76EE\u6807\u9605\u8BFB\u5168\u90E8\u62A5\u544A\uFF1A\u5168\u90E8\u8FBE\u6807 \u2192 \u76F4\u63A5\u603B\u7ED3\u4EA4\u4ED8\uFF0C\u4E0D\u8981\u518D\u59D4\u6D3E\uFF1B\u6709\u7F3A\u53E3 \u2192 \u53EF\u518D\u8C03\u7528\u4E00\u6B21 swarm\uFF0C\u53EA\u8865\u7F3A\u7684\u90E8\u5206\uFF08\u5269\u4F59\u590D\u76D8\u8F6E\u6570 %d\uFF09\u3002", left)
+    else sprintf(
+      "\u5DF2\u8FBE\u590D\u76D8\u8F6E\u6570\u4E0A\u9650\uFF08\u5171 %d \u8F6E\uFF09\uFF1A\u8BF7\u5BF9\u7167\u603B\u76EE\u6807\u603B\u7ED3\u4EA4\u4ED8\uFF0C\u8BF4\u660E\u672A\u5B8C\u6210\u7684\u90E8\u5206\u4E0E\u5EFA\u8BAE\u7684\u540E\u7EED\u6B65\u9AA4\u3002", max_rounds))
 }
 
 # 0.13 \u5B58\u6D3B\u5B50\u8FDB\u7A0B\u767B\u8BB0\u8868\uFF08\u73AF\u5883\uFF0C\u5F15\u7528\u8BED\u4E49\uFF09\uFF1A\u7B49\u5F85\u73AF\u6BCF\u6B21\u542F\u52A8\u5373\u767B\u8BB0\uFF0C\u6536\u5C3E\u6CE8\u9500\uFF1B

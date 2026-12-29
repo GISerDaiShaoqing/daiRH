@@ -458,3 +458,30 @@ test_that("sub-agent keeps R objects between run_r_code calls (default config)",
   # the child removed its own session dir on exit
   expect_false(px$is_alive())
 })
+
+test_that("main-turn stop interrupts a long persistent-session job", {
+  skip_if_not_installed("callr")
+  on.exit(.rs_cleanup(), add = TRUE)
+  d <- .dairh_rsess_dir(sprintf("interrupt-%d", Sys.getpid()))
+  expect_true(.dairh_rsess_ensure(d))
+  gd <- tempfile(pattern = "daiRH-int-rworker-")
+  dir.create(gd, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(gd, recursive = TRUE, force = TRUE), add = TRUE)
+  cf <- file.path(gd, "main.cancel")
+  # the "stop click" lands a moment into the run; the client loop polls the
+  # marker at 50 ms, so the run must bail well before the 20 s job deadline
+  stopper <- callr::r_bg(function(cf, delay) {
+    Sys.sleep(delay)
+    con <- file(cf, open = "wb")
+    writeBin(charToRaw("1"), con)
+    close(con)
+  }, args = list(cf = cf, delay = 1))
+  on.exit(tryCatch(stopper$kill(), error = function(e) NULL), add = TRUE)
+  t0 <- proc.time()[["elapsed"]]
+  res <- .dairh_rsess_run(d, "Sys.sleep(15)", 20, cancel_file = cf)
+  took <- proc.time()[["elapsed"]] - t0
+  expect_identical(res$status, "interrupt")
+  expect_lt(took, 8)
+  # the session was reset on the way out; the next call rebuilds it
+  expect_false(dir.exists(d))
+})

@@ -264,6 +264,21 @@
 # \u6CE8\u518C\u8868\uFF1Aharness env \u91CC\u6302\u9762\u677F\u4E3B\u7EBF\u7A0B\u7684 session/\u653E\u884C\u540D\u5355\uFF08\u4E0D\u8FDB state\uFF0C
 # \u907F\u514D session \u88AB\u5E8F\u5217\u5316\u8FDB worker\uFF09\uFF1Bworker \u4FA7\u8BFB\u5230 NULL \u65F6\u56DE\u843D\u7EAF\u6587\u4EF6\u8F6E\u8BE2\u3002
 
+# 0.14 \u5361\u7247\u901A\u9053\u6309\u4F1A\u8BDD\u5206\u8D26\uFF1Apanel_gate_ui \u662F\u201C\u6700\u540E\u8FDE\u63A5\u8005\u751F\u6548\u201D\u2014\u2014\u591A\u8FDE\u63A5
+# \uFF08\u8BCA\u65AD\u63A5\u5165/\u7A97\u53E3\u91CD\u5F00\uFF09\u4F1A\u4E92\u76F8\u62A2\uFF1B\u53E6\u5916\u65E7\u4F1A\u8BDD\u7684 onStop \u82E5\u76F4\u63A5\u7F6E NULL\uFF0C
+# \u65B0\u8FDE\u63A5\u521A\u6CE8\u518C\u7684\u901A\u9053\u4F1A\u88AB\u6574\u4E2A\u6E05\u7A7A\uFF08\u5B9E\u6D4B\uFF1A\u786E\u8BA4\u5361\u6536\u4E0D\u5230\u3001\u6A21\u578B\u62A5\u786E\u8BA4\u8D85\u65F6\uFF09\u3002
+# \u8BFB\u53D6\u7EDF\u4E00\u8D70\u8FD9\u91CC\uFF1A\u4ECE\u95E8\u76EE\u5F55\u63D0\u51FA token\uFF0C\u53D6\u81EA\u5DF1\u4F1A\u8BDD\u7684\u5F15\u7528\uFF1B
+# \u65E7\u5B57\u6BB5\u4F5C\u4E3A\u5355\u8FDE\u63A5\u4E0E worker \u4FA7\u7684\u517C\u5BB9\u515C\u5E95\u3002
+.dairh_gate_ui_for <- function(dir) {
+  tok <- tryCatch(sub("^.*dairh-gate-", "", as.character(dir)[[1]]),
+    error = function(e) "")
+  if (!is.null(tok) && nzchar(tok)) {
+    ui <- .dairh_harness_env$panel_gate_ui_by_token[[tok]]
+    if (!is.null(ui)) return(ui)
+  }
+  .dairh_harness_env$panel_gate_ui
+}
+
 # ---- \u51B3\u7B56\u4E2D\u7EE7\uFF08\u72EC\u7ACB\u5B50\u8FDB\u7A0B\uFF09----------------------------------------------
 # \u5DE5\u5177\u5FAA\u73AF\u540C\u6B65\u5360\u636E\u9762\u677F\u4E3B\u7EBF\u7A0B\u65F6\uFF0Cshiny \u8F93\u5165\u961F\u5217\u88AB busyCount \u51BB\u7ED3
 # \uFF08shiny 1.15 \u6E90\u7801\uFF1acycleStartAction \u4EC5\u5728 busyCount==0 \u65F6\u6D88\u8D39\uFF09\uFF0C\u6D4F\u89C8\u5668\u7684
@@ -314,11 +329,27 @@
       }
       # 0.13: what=cancel targets a swarm delegation id (not a gate request
       # id) and lands <id>.cancel; the swarm wait loop polls that file.
-      decide <- function(dir0, id, what) {
+      # 0.14: what=insert is a user message typed while the turn is busy
+      # (shiny input is frozen then, so it rides this relay instead); the
+      # text comes in the note= param and lands <id>.insert. Several may
+      # pile up before a checkpoint drains them, so they are joined with a
+      # \u0002 separator byte (never occurs inside a legal UTF-8 payload)
+      # and consumed together; everything below stays in raw bytes to keep
+      # encoding marks out of the picture.
+      decide <- function(dir0, id, what, note = "") {
         if (!nzchar(id) || !grepl("^[A-Za-z0-9-]+$", id)) return(FALSE)
         if (identical(what, "cancel")) {
           return(atomic_write(file.path(dir0, paste0(id, ".cancel")),
             charToRaw("1")))
+        }
+        if (identical(what, "insert")) {
+          if (!nzchar(note)) return(FALSE)
+          p <- file.path(dir0, paste0(id, ".insert"))
+          prev <- if (file.exists(p))
+            tryCatch(readBin(p, "raw", n = 1e6), error = function(e) raw(0))
+          else raw(0)
+          body <- if (length(prev)) c(prev, charToRaw("\u0002")) else raw(0)
+          return(atomic_write(p, c(body, charToRaw(enc2utf8(note)))))
         }
         if (!(what %in% c("allow", "deny"))) return(FALSE)
         atomic_write(file.path(dir0, paste0(id, ".decision")),
@@ -348,13 +379,17 @@
             if (always && nzchar(id) && grepl("^[A-Za-z0-9-]+$", id)) {
               atomic_write(file.path(d, paste0(id, ".always")), charToRaw("1"))
             }
-            ok <- decide(d, id, if (always) "allow" else what)
-            # \u9644\u8A00\uFF08\u53EF\u9009\uFF09\uFF1A\u7528\u6237\u5728\u5361\u7247\u8F93\u5165\u6846\u91CC\u7684\u610F\u89C1\uFF0C
-            # \u843D <id>.note \u6587\u4EF6\uFF0C\u7B49\u5F85\u6BB5\u8BFB\u540E\u9644\u8FDB\u5DE5\u5177\u7ED3\u679C/\u62D2\u7EDD\u6587\u672C
-            if (ok && nzchar(note)) {
+            # \u9644\u8a00\uFF08\u53EF\u9009\uFF09\uFF1A\u7528\u6237\u5728\u5361\u7247\u8F93\u5165\u6846\u91CC\u7684\u610F\u89C1\uFF0C
+            # \u843D <id>.note \u6587\u4EF6\uFF0C\u7B49\u5F85\u6BB5\u8BFB\u540E\u9644\u8FDB\u5DE5\u5177\u7ED3\u679C/\u62D2\u7EDD\u6587\u672C\u3002
+            # insert \u628A\u6587\u672C\u843D\u5728 .insert\uFF08decide \u91CC\uFF09\uFF0C\u4E0D\u518D\u843D .note\uFF1B
+            # 0.14 note \u5148\u4E8E .decision \u843D\u76D8\uFF08\u4E0E .always \u540C\u6E90\u7ADE\u6001\uFF1A\u7B49\u5F85\u73AF
+            # \u8BFB\u5230 decision \u5373\u9000\u51FA\uFF0C\u540E\u5199\u7684 note \u6574\u8F6E\u4E22\u5931\uFF0C\u5B9E\u6D4B\uFF09\u3002
+            if (nzchar(id) && grepl("^[A-Za-z0-9-]+$", id) &&
+                !always && nzchar(note) && !identical(what, "insert")) {
               atomic_write(file.path(d, paste0(id, ".note")),
                 charToRaw(enc2utf8(note)))
             }
+            ok <- decide(d, id, if (always) "allow" else what, note)
             list(status = 200L, headers = list(
               "Content-Type" = "text/plain",
               "Access-Control-Allow-Origin" = "*",
@@ -495,7 +530,7 @@
   out <- NA_character_
   seen_ts <- -Inf
   card_sent <- FALSE
-  ui <- .dairh_harness_env$panel_gate_ui
+  ui <- .dairh_gate_ui_for(dir)
   relay_url_now <- as.character(ui$relay_box$url %||% "")
   card_url <- "" # \u5DF2\u53D1\u5361\u7247\u6240\u7528\u7684\u4E2D\u7EE7 URL\uFF08\u7A7A = \u56DE\u843D\u7248\uFF09\uFF1B\u4E2D\u7EE7\u665A\u5230\u65F6\u6362\u7247
   last_tick <- NULL
@@ -565,6 +600,14 @@
         }
         break
       }
+    }
+    # 0.14 \u4E3B\u8F6E\u505C\u6B62\u7EA7\u8054\uFF1A\u7B49\u6279\u51C6\u671F\u95F4\u7528\u6237\u70B9\u4E86\u4E3B\u8F6E"\u505C\u6B62" \u2192 \u7ACB\u5373\u4E2D\u6B62\u7B49\u5F85\u5E76\u64A4
+    # \u6807\u8BB0\u6587\u4EF6\uFF0C\u7531\u8C03\u7528\u65B9\uFF08tool_invoke \u7684\u95E8\u7ED3\u679C\u7279\u5224\uFF09\u7F6E\u6253\u65AD\u4F4D\u5E76\u8BB0 trace
+    if (file.exists(file.path(dir, "main.cancel"))) {
+      unlink(file.path(dir, "main.cancel"), force = TRUE)
+      out <- "deny"
+      attr(out, "main_interrupted") <- TRUE
+      break
     }
     if (difftime(Sys.time(), t0, units = "secs") >= timeout) break
     # \u5065\u5EB7\u63A2\u9488\uFF1A\u9ED8\u8BA4\u9759\u9ED8\uFF1B\u8BBE DAIRH_GATE_DEBUG=1 \u624D\u843D stderr\uFF08\u6392\u969C\u7528\uFF09
@@ -668,7 +711,7 @@
   unlink(file.path(dir, paste0(id, ".note")))
   unlink(file.path(dir, paste0(id, ".always")))
   # \u64A4\u81EA\u5DF1\u7684\u5361\uFF08\u8D85\u65F6/\u51B3\u5B9A\u540E\u90FD\u64A4\uFF1B\u70B9\u51FB\u5373\u8D70\u4E2D\u7EE7\uFF0C\u6D4F\u89C8\u5668\u7AEF\u4E0D\u77E5\u9053\u8D85\u65F6\uFF09
-  ui <- .dairh_harness_env$panel_gate_ui
+  ui <- .dairh_gate_ui_for(dir)
   if (!is.null(ui) && !is.null(ui$session)) {
     tryCatch(
       ui$session$sendCustomMessage("dairh-gate-clear", list(id = id)),
@@ -770,12 +813,182 @@
 #   - \u5361\u7247\u66F4\u65B0\u8D70 dairh-gate-replace\uFF08\u539F\u5730\u66FF\u6362\u4E0D\u5806\u53E0\uFF09\uFF1B
 #   - \u69FD\u4F4D\u8C03\u5EA6\uFF1A\u7A7A\u69FD\u5373\u542F\u52A8\u961F\u5217\u4E2D\u7684\u4E0B\u4E00\u4E2A\u5B50\u8FDB\u7A0B\uFF1B\u5899\u949F\u5230\u70B9 kill
 #     \u5269\u4F59\u5E76\u7531\u8C03\u5EA6\u5668\u5408\u6210 failed \u62A5\u544A\u3002
+# ---- \u4EFB\u52A1\u677F\u786E\u8BA4\u5361\uFF080.14 /swarm\uFF09------------------------------------------
+# \u4E3B\u4EE3\u7406\u89C4\u5212\u4EA7\u51FA\u7684\u4EFB\u52A1\u677F\u5148\u7ED9\u7528\u6237\u8FC7\u76EE\uFF1A\u5F00\u59CB\u6267\u884C / \u53D6\u6D88\u5E76\u9644\u8A00\uFF08\u610F\u89C1\u539F\u6587\u968F
+# .note \u5E26\u56DE\uFF0C\u4E3B\u4EE3\u7406\u6309\u610F\u89C1\u91CD\u65B0\u89C4\u5212\uFF09\u3002\u51B3\u7B56\u4E0E\u6279\u51C6\u5361\u540C\u8DEF\uFF1A\u4E2D\u7EE7 fetch \u843D\u51B3\u5B9A
+# \u6587\u4EF6\uFF0C\u7B49\u5F85\u73AF\u7EAF\u6587\u4EF6\u8F6E\u8BE2\uFF1B\u6587\u4EF6\u5F52\u5C5E\u91CD\u53E0\u5728\u5361\u4E0A\u6807\u9EC4\u3002
+.dairh_board_card_html <- function(id, goal, board, overlap = character(0),
+                                   relay_url = "", round_label = "") {
+  btn <- function(what, label, cls, with_note = FALSE) {
+    if (nzchar(relay_url)) {
+      note_js <- if (with_note) {
+        paste0(
+          "var n=document.getElementById('gate_note_", id, "').value;",
+          "u += '&note=' + encodeURIComponent(n);"
+        )
+      } else ""
+      sprintf(
+        "<button class='btn %s btn-sm' style='margin-left:6px' onclick=\"(function(b){b.disabled=true;b.innerHTML='%s';var u='%s?id=%s&what=%s';%sfetch(u)})(this)\">%s</button>",
+        cls, if (identical(what, "allow"))
+          "\u5DF2\u786E\u8BA4\uFF0C\u8702\u7FA4\u6267\u884C\u4E2D\u2026" else
+          "\u5DF2\u53D6\u6D88\uFF0C\u610F\u89C1\u5DF2\u9001\u56DE\u2026",
+        relay_url, id, what, note_js, label
+      )
+    } else {
+      sprintf(
+        "<button class='btn %s btn-sm' style='margin-left:6px' onclick=\"Shiny.onInputChange('gate_decide', {id:'%s', what:'%s', ts:%.0f})\">%s</button>",
+        cls, id, what, as.numeric(Sys.time()) * 1000, label
+      )
+    }
+  }
+  rows <- vapply(seq_along(board), function(i) {
+    t <- board[[i]]
+    dep <- if (length(t$depends_on)) paste0(
+      "<span style='color:#8a6d3b'>\u4F9D\u8D56\uFF1A",
+      htmltools::htmlEscape(paste(t$depends_on, collapse = ", ")),
+      "</span> ") else ""
+    files <- if (length(t$files)) paste0(
+      "<div style='color:#666;font-size:12px'>\u5199\uFF1A",
+      htmltools::htmlEscape(paste(t$files, collapse = ", ")), "</div>") else ""
+    acc <- if (length(t$acceptance) && nzchar(t$acceptance)) paste0(
+      "<div style='color:#666;font-size:12px'>\u9A8C\u6536\uFF1A",
+      htmltools::htmlEscape(.dai_clip(t$acceptance, 120)), "</div>") else ""
+    sprintf(
+      "<div style='margin:5px 0 2px %s;'><b>%s</b> %s<span style='color:#555;word-break:break-all'>%s</span>%s%s</div>",
+      if (length(t$depends_on)) "14px" else "0px",
+      htmltools::htmlEscape(t$name), dep,
+      htmltools::htmlEscape(.dai_clip(t$objective, 160)), files, acc
+    )
+  }, "")
+  ov <- if (length(overlap)) paste0(
+    "<div style='color:#a94442;background:#fcf2f2;border:1px solid #f0c9c9;",
+    "border-radius:6px;padding:4px 8px;margin:6px 0;font-size:12px'>\u6587\u4EF6\u5F52\u5C5E\u91CD\u53E0\uFF1A",
+    htmltools::htmlEscape(paste(overlap, collapse = "\uFF1B")),
+    "\u3000\uFF08\u5E76\u53D1\u5199\u540C\u4E00\u6587\u4EF6\u53EF\u80FD\u4E92\u76F8\u8986\u76D6\uFF09</div>"
+  ) else ""
+  paste0(
+    "<div class='dai-gate-card' data-gate-id='", id, "' style='border:1px solid #4a7fd4;",
+    "background:#eef4ff;border-radius:8px;padding:8px 10px;margin:4px 0;font-size:13px;line-height:1.5;'>",
+    "<b>\u4EFB\u52A1\u677F\u786E\u8BA4</b>",
+    if (length(round_label) && nzchar(round_label)) paste0(
+      "<span style='color:#4a7fd4'>\uFF08", htmltools::htmlEscape(round_label),
+      "\uFF09</span>") else "",
+    "\u3000\u76EE\u6807\uFF1A", htmltools::htmlEscape(.dai_clip(goal, 120)), ov,
+    # rows \u662F\u957F\u5EA6 = \u4EFB\u52A1\u6570\u7684\u5411\u91CF\uFF1A\u5FC5\u987B collapse \u6210\u6807\u91CF\uFF0C\u5426\u5219 paste0 \u9010\u5143\u7D20
+    # \u56DE\u6536\u51FA N \u5F20\u540C data-gate-id \u7684\u5361\uFF08JSON \u5E8F\u5217\u5316\u6210 {"html": [...]} \u6570\u7EC4\uFF0C
+    # \u524D\u7AEF append \u518D\u53E0 N \u4EFD\u2014\u2014\u5B9E\u6D4B\u4E09\u4EFB\u52A1\u53E0\u4E09\u5F20\uFF0C\u672C\u51FD\u6570\u8FD4\u56DE\u503C\u5FC5\u987B\u662F 1 \u957F\u5EA6\uFF09
+    paste(rows, collapse = ""),
+    if (nzchar(relay_url)) paste0(
+      "<div style='margin:6px 0 2px 0;'>",
+      "<input id='gate_note_", id, "' type='text' placeholder='\u4FEE\u6539\u610F\u89C1\uFF08\u53D6\u6D88\u65F6\u5FC5\u586B\uFF0C\u5141\u8BB8\u65F6\u4E5F\u53EF\u63D0\uFF09'",
+      " style='width:70%;font-size:12px;padding:3px 6px;border:1px solid #ddd;border-radius:4px;'>",
+      "</div>"
+    ) else "",
+    btn("allow", "\u5F00\u59CB\u6267\u884C", "btn-success"),
+    btn("deny", "\u53D6\u6D88\u5E76\u9644\u8A00", "btn-danger", with_note = TRUE),
+    "</div>"
+  )
+}
+
+# \u4EFB\u52A1\u677F\u786E\u8BA4\u7B49\u5F85\uFF1A0.15s \u8F6E\u8BE2 <id>.decision\uFF08\u4E2D\u7EE7\u843D\u76D8\uFF09+ 3s \u4E2D\u7EE7\u63A2\u9488 +
+# \u4E3B\u8F6E\u505C\u6B62\u7EA7\u8054\u3002\u8FD4\u56DE "allow"/"deny"\uFF0Cnote \u4E0E main_interrupted \u6302 attr\uFF1B
+# \u65E0\u95E8\u76EE\u5F55\uFF08CLI/worker\uFF09\u76F4\u63A5\u653E\u884C\uFF0C\u8D85\u65F6\u6309 deny \u8BED\u4E49\u7531\u8C03\u7528\u65B9\u7ED9\u6587\u672C\u3002
+.dairh_board_confirm <- function(state, board, goal, overlap = character(0),
+                                 timeout = 120, round_label = "") {
+  dir <- state$gate_dir %||% (if (!is.null(state$gate)) state$gate$dir else NULL)
+  if (is.null(dir) || !isTRUE(nzchar(dir))) return("allow")
+  ui <- .dairh_gate_ui_for(dir)
+  id <- sprintf("b%d-%04x", as.integer(Sys.time()), sample.int(65535L, 1L))
+  # \u4EFB\u52A1\u677F\u6587\u4EF6\uFF08\u5BA1\u8BA1\u7559\u75D5 + \u7B49\u5F85\u65B9\u53EF\u55C5\u63A2 id\uFF09\uFF1Atmp+rename \u539F\u5B50\u843D\uFF0C\u6536\u5C3E\u64A4
+  bf <- file.path(dir, paste0(id, ".board.json"))
+  tryCatch({
+    js <- jsonlite::toJSON(list(id = id, goal = goal, overlap = overlap,
+      round = round_label,
+      tasks = lapply(board, function(t) list(
+        name = t$name, objective = t$objective, files = t$files,
+        depends_on = t$depends_on, acceptance = t$acceptance))),
+      auto_unbox = TRUE, null = "null")
+    tf <- paste0(bf, ".tmp")
+    con <- file(tf, open = "wb")
+    writeBin(charToRaw(enc2utf8(as.character(js))), con)
+    close(con)
+    if (!isTRUE(file.rename(tf, bf))) unlink(tf, force = TRUE)
+  }, error = function(e) NULL)
+  on.exit(tryCatch(unlink(bf, force = TRUE), error = function(e) NULL),
+    add = TRUE)
+  # 0.14 \u515C\u5E95\u901A\u9053\uFF1A\u786E\u8BA4\u5361\u4E0D\u53EF\u89C1\u65F6\uFF08\u6295\u9012\u901A\u9053\u5076\u53D1\u5931\u7075\uFF0C\u5B9E\u6D4B\u591A\u8F6E\uFF09\uFF0C\u4E3B\u4F1A\u8BDD
+  # \u8DD1 dairh_board_confirm() \u8D70\u6587\u4EF6\u76F4\u5199\u786E\u8BA4\u2014\u2014\u843D\u4E00\u4E2A\u6307\u9488\u6587\u4EF6\u6307\u5411\u672C\u5361\u3002
+  pend <- file.path(tools::R_user_dir("daiRH", "data"), "pending-board.txt")
+  on.exit(tryCatch(unlink(pend, force = TRUE), error = function(e) NULL),
+    add = TRUE)
+  tryCatch(writeLines(c(dir, id), pend), error = function(e) NULL)
+  dec <- file.path(dir, paste0(id, ".decision"))
+  unlink(dec, force = TRUE)
+  unlink(file.path(dir, paste0(id, ".note")), force = TRUE)
+  t0 <- Sys.time()
+  out <- NA_character_
+  card_sent <- FALSE
+  card_url <- ""
+  last_probe <- NULL
+  sw_send <- function(type, msg) {
+    if (!is.null(ui) && !is.null(ui$session)) {
+      tryCatch(ui$session$sendCustomMessage(type, msg), error = function(e) NULL)
+    }
+  }
+  repeat {
+    # \u4E3B\u8F6E\u505C\u6B62\u7EA7\u8054\uFF1A\u7B49\u786E\u8BA4\u671F\u95F4\u70B9\u4E86\u4E3B\u8F6E"\u505C\u6B62" \u2192 \u7ACB\u5373\u4E2D\u6B62\uFF08\u8C03\u7528\u65B9 mark\uFF09
+    if (file.exists(file.path(dir, "main.cancel"))) {
+      unlink(file.path(dir, "main.cancel"), force = TRUE)
+      out <- "deny"
+      attr(out, "main_interrupted") <- TRUE
+      break
+    }
+    if (file.exists(dec)) {
+      o <- tryCatch(trimws(readLines(dec, warn = FALSE)[[1]]),
+        error = function(e) NA_character_)
+      if (!is.na(o) && nzchar(o)) {
+        out <- o
+        nf <- file.path(dir, paste0(id, ".note"))
+        if (file.exists(nf)) {
+          nt <- tryCatch(trimws(paste(readLines(nf, warn = FALSE,
+            encoding = "UTF-8"), collapse = "\n")), error = function(e) "")
+          if (nzchar(nt)) attr(out, "note") <- nt
+        }
+        break
+      }
+    }
+    if (difftime(Sys.time(), t0, units = "secs") >= timeout) break
+    if (!is.null(ui)) {
+      now <- Sys.time()
+      if (is.null(last_probe) ||
+          as.numeric(difftime(now, last_probe, units = "secs")) >= 3) {
+        last_probe <- now
+        .dairh_gate_relay_ensure(ui, dir)
+      }
+      ru <- as.character(ui$relay_box$url %||% "")
+      if (!card_sent || (nzchar(ru) && !identical(card_url, ru))) {
+        html <- .dairh_board_card_html(id, goal, board, overlap, ru,
+          round_label = round_label)
+        if (card_sent) sw_send("dairh-gate-clear", list(id = id))
+        sw_send("dairh-gate-append", list(html = html))
+        card_sent <- TRUE
+        card_url <- ru
+      }
+    }
+    Sys.sleep(0.15)
+  }
+  sw_send("dairh-gate-clear", list(id = id))
+  unlink(dec, force = TRUE)
+  unlink(file.path(dir, paste0(id, ".note")), force = TRUE)
+  if (length(out) && !is.na(out) && nzchar(out)) out else "timeout"
+}
+
 .dairh_swarm_wait <- function(state, subs, slots, wall_s, handoff,
                               delegation_id, cfg = dairh_config_get()) {
-  ui <- .dairh_harness_env$panel_gate_ui
   # \u95E8\u76EE\u5F55\uFF1A\u9762\u677F\u65E0\u6761\u4EF6\u6302\u5728 state$gate_dir\uFF08confirm \u5173\u65F6 state$gate \u662F NULL\uFF09\uFF1B
   # \u5176\u5B83\u5BBF\u4E3B\u56DE\u843D\u5230 gate \u914D\u7F6E\u91CC\u7684 dir\u3002
   gate_dir <- state$gate_dir %||% state$gate$dir
+  ui <- .dairh_gate_ui_for(gate_dir)
   has_gate <- !is.null(gate_dir) && nzchar(gate_dir)
   sw_send <- function(type, msg) {
     if (!is.null(ui) && !is.null(ui$session)) {
@@ -813,18 +1026,28 @@
   retries <- integer(length(subs))
   backoff_until <- t0
   cancelled <- FALSE
+  main_cancelled <- FALSE
   wall_hit <- FALSE
   repeat {
     now <- Sys.time()
-    # A) \u69FD\u4F4D\u63A8\u8FDB\uFF1A\u7A7A\u69FD\u542F\u52A8\u961F\u5217\u4E2D\u7684\u4E0B\u4E00\u4E2A\uFF08\u77AC\u65F6\u9519\u8BEF\u9000\u907F\u671F\u5185\u4E0D\u542F\u65B0\u8FDB\u7A0B\uFF09
+    # A) \u69FD\u4F4D\u63A8\u8FDB\uFF1A\u7A7A\u69FD\u542F\u52A8\u961F\u5217\u4E2D\u4F9D\u8D56\u5DF2\u7EC8\u6001\u7684\u4E0B\u4E00\u4E2A\uFF08\u77AC\u65F6\u9519\u8BEF
+    # \u9000\u907F\u671F\u5185\u4E0D\u542F\u65B0\u8FDB\u7A0B\uFF09\u30020.14 \u8D77\u6309 depends_on \u8C03\u5EA6\uFF1A\u4E0A\u6E38\u672A\u51FA\u62A5\u544A
+    # \uFF08\u542B\u91CD\u8BD5\u4E2D\u88AB\u5220\u62A5\u544A\uFF09\u65F6\u4E0D\u542F\u52A8\u4E0B\u6E38\uFF1Bdeps \u4E3A\u7A7A\u65F6\u884C\u4E3A\u4E0E 0.13
+    # \u7684\u987A\u5E8F\u961F\u5217\u5B8C\u5168\u4E00\u81F4\u3002
     if (now >= backoff_until) {
       running <- sum(vapply(subs, function(s) {
         !is.null(s$proc) && isTRUE(s$proc$is_alive())
       }, TRUE))
-      to_launch <- .dairh_swarm_schedule(running, length(queue), slots)
+      ready <- vapply(queue, function(i) {
+        d <- if (!is.null(subs[[i]]$deps)) subs[[i]]$deps else integer(0)
+        !length(d) || all(vapply(d, function(j) !is.null(subs[[j]]$report), TRUE))
+      }, TRUE)
+      cand <- queue[ready]
+      to_launch <- min(.dairh_swarm_schedule(running, length(cand), slots),
+        length(cand))
       for (k in seq_len(to_launch)) {
-        i <- queue[[1L]]
-        queue <- queue[-1L]
+        i <- cand[[k]]
+        queue <- queue[queue != i]
         subs[[i]]$proc <- tryCatch(
           {
             p <- .dairh_swarm_launch(subs[[i]], cfg, state, handoff)
@@ -872,6 +1095,15 @@
     if (all(vapply(subs, function(s) !is.null(s$report), TRUE))) break
     # C0) \u7528\u6237\u505C\u6B62\uFF1A\u4E2D\u7EE7\u843D\u4E86 .cancel \u2192 \u6740\u6389\u5168\u90E8\u5B50\u8FDB\u7A0B\u5E76\u6536\u5C3E
     if (has_gate && file.exists(cancel_file)) {
+      cancelled <- TRUE
+      kill_all()
+      break
+    }
+    # 0.14 \u4E3B\u8F6E\u505C\u6B62\u7EA7\u8054\uFF1Aswarm \u7B49\u5F85\u671F\u95F4\u7528\u6237\u70B9\u4E86\u4E3B\u8F6E\u201C\u505C\u6B62\u201D \u2192 \u7ACB\u5373\u56DE\u6536\u5168\u90E8
+    # \u5B50\u8FDB\u7A0B\u5E76\u7ED3\u675F\u7B49\u5F85\u73AF\uFF08\u672C\u5904\u5148\u64A4\u6807\u8BB0\u6587\u4EF6\uFF0C\u5426\u5219\u4E0B\u4E00\u8DF3\u7684\u68C0\u67E5\u70B9\u518D\u8BB0\u4E00\u6B21
+    # interrupt trace\uFF09\uFF1B\u63D2\u8BDD\u6587\u4EF6\u4E0D\u5728\u73AF\u5185\u6D88\u8D39\uFF0C\u7559\u7ED9 delegate \u8FD4\u56DE\u540E\u7684\u4E0B\u4E00\u8DF3\u3002
+    if (has_gate && file.exists(file.path(gate_dir, "main.cancel"))) {
+      main_cancelled <- TRUE
       cancelled <- TRUE
       kill_all()
       break
@@ -942,12 +1174,14 @@
       agent = "main",
       type = "delegate",
       event = if (cancelled) "cancel" else "wall",
+      scope = if (main_cancelled) "main" else NULL,
       delegation_id = delegation_id,
       ok_tasks = sum(vapply(subs, function(s) !is.null(s$report), TRUE)),
       duration_s = round(as.numeric(difftime(Sys.time(), t0, units = "secs")), 3)
     ))
   }
   attr(subs, "dairh_cancelled") <- cancelled
+  attr(subs, "dairh_main_cancelled") <- main_cancelled
   attr(subs, "dairh_wall_hit") <- wall_hit
   finished <- TRUE
   subs
@@ -1003,7 +1237,7 @@
     # \u201C\u672C\u4F1A\u8BDD\u603B\u662F\u5141\u8BB8\u201D\u70B9 N \u6B21\u90FD\u50CF\u5141\u8BB8\u4E00\u6B21\uFF08\u63D0\u5347\u5199\u8FDB
     # allow_env \u4F46\u4E3B\u7EBF\u7A0B\u8C03\u7528\u6CA1\u4EBA\u8BFB\uFF1B\u53EA\u6709 swarm \u5B50\u8BF7\u6C42\u7684\u626B
     # \u63CF\u8DEF\u5F84\u5403\u5230\u540D\u5355\uFF09\u3002\u547D\u4E2D\u5373\u76F4\u63A5\u653E\u884C\uFF0C\u4E0D\u51FA\u5361\u3002
-    ui <- .dairh_harness_env$panel_gate_ui
+    ui <- .dairh_gate_ui_for(gate$dir)
     if (!is.null(ui) && !is.null(ui$allow_env) &&
         tool %in% (ui$allow_env$allow %||% character(0))) {
       return("allow")

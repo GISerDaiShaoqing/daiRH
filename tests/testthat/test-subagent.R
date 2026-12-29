@@ -106,3 +106,15 @@ test_that("delegate_model overrides the sub-agent client model", {
   invisible(.dairh_delegate_task("do y", cfg = cfg2, state = st2))
   expect_identical(captured$model, cfg2$model)
 })
+
+# 0.14 regression: the `{ ... }` block inside dairh_system_prompt only
+# returned its LAST element, silently dropping the delegate_task line
+test_that("system prompt carries both delegate_task and /swarm guidance", {
+  cfg <- dairh_config_default()
+  cfg$allow_subagent <- TRUE
+  p <- dairh_system_prompt(cfg)
+  expect_true(grepl("delegate_task", p, fixed = TRUE))
+  expect_true(grepl("/swarm", p, fixed = TRUE))
+  expect_true(grepl("swarm", p, fixed = TRUE) &&
+    grepl("depends_on", p, fixed = TRUE))
+})
