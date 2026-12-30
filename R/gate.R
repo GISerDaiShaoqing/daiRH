@@ -3,10 +3,9 @@
 # \u53D8\u66F4\u7C7B\u5DE5\u5177\uFF08\u9ED8\u8BA4 create_file/edit_file/run_r_code\uFF0Cconfirm_tools \u53EF\u914D\uFF09\u5728\u9884\u94A9\u5B50\u653E\u884C\u540E\u3001
 # \u6267\u884C\u524D\u6302\u95F8\uFF1A\u7B49\u7528\u6237\u51B3\u5B9A\uFF0C\u8D85\u65F6\u81EA\u52A8\u62D2\u7EDD\uFF08\u5411\u5B89\u5168\u4FA7\u5931\u8D25\uFF09\u3002
 # \u4E24\u4E2A\u5185\u7F6E\u540E\u7AEF + \u4E00\u4E2A\u6CE8\u5165\u70B9\uFF1A
-#   - \u9762\u677F\uFF08mode="panel"\uFF09\uFF1A\u5DE5\u5177\u5FAA\u73AF\u8DD1\u5728 shinychat ExtendedTask \u7684 mirai worker
-#     \u8FDB\u7A0B\uFF08\u524D\u63D0\uFF1A\u9762\u677F\u5DF2\u8BBE mirai::daemons\u2014\u2014\u4E0D\u8BBE\u65F6 ExtendedTask \u540C\u6B65\u56DE\u9000\u3001
-#     \u5DE5\u5177\u5FAA\u73AF\u5360\u6B7B\u4E3B\u7EBF\u7A0B\uFF0C\u8F6E\u8BE2\u4F1A\u81EA\u9501\uFF1Bapp_shiny \u5DF2\u5728 server \u5934\u90E8\u8BBE\u597D\uFF09\uFF0C
-#     \u4E0E Shiny \u4E3B\u7EBF\u7A0B\u8DE8\u8FDB\u7A0B\u2014\u2014\u7528\u6587\u4EF6\u534F\u8BAE\u63E1\u624B\uFF08<dir>/<id>.request.json \u2192 .decision\uFF09\uFF1B
+#   - \u9762\u677F\uFF08mode="panel"\uFF09\uFF1A\u5DE5\u5177\u5FAA\u73AF\u540C\u6B65\u8DD1\u5728 Shiny \u4E3B\u7EBF\u7A0B\uFF08busy \u671F\u95F4\u8F93\u5165\u51BB\u7ED3\uFF0C
+#     0.14 \u8D77\u53EF\u7ECF\u4E2D\u7EE7\u63D2\u8BDD/\u6253\u65AD\uFF09\uFF0C\u6279\u51C6\u5361\u7531 sendCustomMessage \u6CE8\u5165\u3001\u51B3\u7B56\u8D70
+#     \u6587\u4EF6\u534F\u8BAE + \u72EC\u7ACB\u4E2D\u7EE7\u5B50\u8FDB\u7A0B\uFF08<dir>/<id>.request.json \u2192 .decision\uFF09\uFF1B
 #     \u4F1A\u8BDD\u7EA7\u653E\u884C\u540D\u5355\u5B58\u9762\u677F\u4E3B\u7EBF\u7A0B\uFF08\u547D\u4E2D\u5219\u4E0D\u51FA\u5361\u3001\u76F4\u63A5\u5199\u51B3\u5B9A\uFF09\u3002
 #   - \u63A7\u5236\u53F0\uFF08mode="cli"\uFF09\uFF1A\u5DE5\u5177\u5FAA\u73AF\u5728\u4E3B\u4F1A\u8BDD\uFF0C\u7EC8\u7AEF y/n/a \u63D0\u793A\uFF1B\u540D\u5355\u5B58 harness env\u3002
 #     \u975E\u4EA4\u4E92\u4F1A\u8BDD\u81EA\u52A8\u62D2\u7EDD\uFF08\u9632\u6302\u8D77\uFF09\u3002
@@ -225,8 +224,7 @@
 }
 
 # \u8F6E\u8BE2\u51B3\u5B9A\u6587\u4EF6\uFF1B\u5230\u671F\u4ECD\u65E0\u51B3\u5B9A \u2192 "timeout"\uFF08\u8C03\u7528\u65B9\u8D1F\u8D23\u81EA\u52A8\u62D2\u7EDD\u8BED\u4E49\uFF09\u3002
-# \u5173\u952E\uFF1A\u7B49\u5F85\u4E0D\u80FD\u949F\u6B7B\u4E8B\u4EF6\u5FAA\u73AF\u2014\u2014\u5DE5\u5177\u5FAA\u73AF\u5B9E\u6D4B\u53EF\u80FD\u540C\u6B65\u8DD1\u5728 Shiny \u4E3B\u7EBF\u7A0B
-# \uFF08shiny 1.14.0 \u5B9E\u6D4B\uFF1AExtendedTask \u5728 daemons \u5DF2\u8BBE\u65F6\u4ECD\u540C\u6B65\u6267\u884C invoke\uFF09\uFF0C\u6545\u7528
+# \u5173\u952E\uFF1A\u7B49\u5F85\u4E0D\u80FD\u949F\u6B7B\u4E8B\u4EF6\u5FAA\u73AF\u2014\u2014\u5DE5\u5177\u5FAA\u73AF\u5B9E\u6D4B\u53EF\u80FD\u540C\u6B65\u8DD1\u5728 Shiny \u4E3B\u7EBF\u7A0B\uFF0C\u6545\u7528
 # later::run_now \u624B\u52A8\u6CF5\u4E8B\u4EF6\uFF1A\u7B49\u5F85\u671F\u95F4\u626B\u63CF observer/\u6E32\u67D3/\u6309\u94AE\u70B9\u51FB\u7167\u5E38\u53D1\u751F\u3002
 # \u5DE5\u5177\u771F\u5728 worker \u8FDB\u7A0B\u65F6\uFF0C\u6CF5\u4E8B\u4EF6\u53EA\u662F\u7A7A\u8F6C\uFF0C\u65E0\u526F\u4F5C\u7528\u3002
 .dairh_gate_panel_wait <- function(dir, id, timeout, poll = 0.15) {
@@ -252,9 +250,8 @@
 }
 
 # ---- \u9762\u677F\u76F4\u8FDE\u6A21\u5F0F\uFF08\u5DE5\u5177\u5FAA\u73AF\u540C\u6B65\u8DD1\u5728 Shiny \u4E3B\u7EBF\u7A0B\u65F6\u7684\u552F\u4E00\u6D3B\u8DEF\uFF09--------
-# \u5B9E\u6D4B\u57FA\u51C6\uFF08daiRH-outputs/tmp-e2e\uFF0Cshiny 1.14.0 + mirai 2.7.1\uFF09\uFF1A
-#   - mirai::mirai() \u5728 daemons \u5DF2\u8BBE\u65F6\u6B63\u5E38\u5F02\u6B65\u6D3E\u53D1\uFF1B
-#   - \u4F46 shiny::ExtendedTask$invoke \u5728 daemons \u5DF2\u8BBE\u65F6\u4ECD\u540C\u6B65\u6267\u884C\uFF08\u5DE5\u5177\u5FAA\u73AF\u5360\u636E\u4E3B\u7EBF\u7A0B\uFF09\uFF1B
+# \u5B9E\u6D4B\u57FA\u51C6\uFF08daiRH-outputs/tmp-e2e\uFF0Cshiny 1.14.0\uFF1B0.10 \u65F6\u4EE3 ExtendedTask \u7684
+#   \u5B9E\u9A8C\u7ED3\u8BBA\u4ECD\u6210\u7ACB\uFF1A\u540C\u6B65\u5DE5\u5177\u5FAA\u73AF\u5360\u636E\u4E3B\u7EBF\u7A0B\uFF09\uFF1A
 #   - shiny \u7684 invalidateLater \u56DE\u8C03\u4E0D\u5728\u5168\u5C40 later \u961F\u5217\u4E0A\uFF0Crun_now \u6CF5\u4E0D\u52A8\u5B83\u2014\u2014
 #     \u56E0\u6B64 observer \u679C\u6784\uFF08\u626B\u63CF/\u6E32\u67D3/\u70B9\u51FB\uFF09\u5728\u540C\u6B65\u5DE5\u5177\u5FAA\u73AF\u91CC\u5168\u90E8\u9965\u6B7B\uFF0C
 #     \u6279\u51C6\u5361\u6C38\u8FDC\u51FA\u4E0D\u6765\u3002
@@ -289,13 +286,28 @@
 # \u5BFF\u547D\u9ED8\u8BA4 240 \u5206\uFF08\u539F 30\uFF1A\u957F\u4F1A\u8BDD\u540E\u534A\u6BB5\u5FC5\u7136\u8FC7\u671F\uFF0C\u5361\u7247\u6309\u94AE\u5168\u90E8\u6307\u5411\u6B7B\u7AEF\u53E3\u2014\u2014
 # 2026-12 \u5B9E\u6D4B\u7B2C 6/7 \u8F6E timeout \u6839\u56E0\uFF09\uFF1B\u6B7B\u4EA1\u7531\u7B49\u5F85\u6BB5\u63A2\u9488\u81EA\u52A8\u91CD\u542F\uFF0C\u5BFF\u547D\u53EA\u662F\u515C\u5E95\u3002
 
-.dairh_gate_relay_start <- function(dir, mins = 240) {
+.dairh_gate_relay_start <- function(dir, mins = 240, origin = "") {
+  # 0.14 \u5B89\u5168\u52A0\u56FA\uFF1A\u6BCF\u6B21\u542F\u52A8\u751F\u6210 32 \u4F4D hex \u968F\u673A token\uFF0C\u539F\u5B50\u5199
+  # relay-token.txt\uFF08\u975E Windows \u4E0B chmod 0600\uFF09\uFF1B\u72B6\u6001\u53D8\u66F4\u4EC5\u63A5\u53D7 POST\uFF0C
+  # Origin \u767D\u540D\u5355\u9650\u5236\u4E3A\u9762\u677F\u81EA\u8EAB origin\uFF0C\u79FB\u9664 ACAO: *\u3002
   # \u5148\u64A4\u65E7 relay-url.txt\uFF1A\u7236\u4FA7\u8F6E\u8BE2\u53EA\u8BA4\u201C\u6587\u4EF6\u5B58\u5728\u201D\uFF0C\u91CD\u542F\u573A\u666F
   # \u4E0B\u5B83\u88AB\u524D\u4E00\u4EFB\u7559\u4E0B\uFF08\u6307\u5411\u6B7B\u7AEF\u53E3\uFF09\uFF0C\u4E0D\u64A4\u7684\u8BDD\u8F6E\u8BE2\u7ACB\u523B\u8FD4\u56DE\u9648\u65E7
   # URL\u3001\u65B0\u5B50\u8FDB\u7A0B\u8FD8\u5728\u542F\u52A8\u5C31\u88AB\u5F53\u6210\u5C31\u7EEA
   unlink(file.path(dir, "relay-url.txt"), force = TRUE)
+  relay_token <- paste(sample(c(0:9, letters[1:6]), 32L, replace = TRUE),
+    collapse = "")
+  pend <- file.path(dir, "relay-token.txt")
+  ok_t <- tryCatch({
+    con <- file(pend, open = "wb")
+    writeBin(charToRaw(relay_token), con)
+    close(con)
+    TRUE
+  }, error = function(e) FALSE)
+  if (ok_t && .Platform$OS.type != "windows") {
+    tryCatch(Sys.chmod(pend, mode = "0600"), error = function(e) NULL)
+  }
   px <- callr::r_bg(
-    func = function(d, minutes) {
+    func = function(d, minutes, tok0, origin0) {
       # httpuv \u7ECF :: \u8C03\u7528\u81EA\u52A8\u52A0\u8F7D\u547D\u540D\u7A7A\u95F4\uFF08\u5305\u5185\u4EE3\u7801\u7981\u7528 library()\uFF0C
       # R CMD check \u9759\u6001\u626B\u63CF\u4F1A\u62A5 WARNING\uFF0C\u56db\u5E73\u53F0\u540C\u65F6\u547D\u4E2D\uFF09
       # bare-child closure hygiene: serialization severs the daiRH namespace
@@ -365,13 +377,71 @@
         v <- sub(paste0("^([?&]", k, "=)"), "", m)
         utils::URLdecode(v)
       }
+      # 0.14 \u5B89\u5168\u56DE\u8C03\uFF1A\u72B6\u6001\u53D8\u66F4\u4EC5\u63A5 POST\uFF1B\u5E26 Origin \u5934\u65F6\u6821\u9A8C\u767D\u540D\u5355\uFF08
+      # \u9762\u677F\u81EA\u8EAB origin\uFF09\uFF1Btoken \u6821\u9A8C\uFF08query \u643A\u5E26\uFF0C\u4E0D\u5199\u65E5\u5FD7\u4E0D\u5165 trace\uFF09\uFF1B
+      # \u63D2\u8BDD/\u9644\u8A00 note \u643A\u5E26\u5728 POST body \uFF08UTF-8 \u539F\u6587\uFF0C\u987A\u4FBF\u89E3\u9664 GET URL \u957F\u5EA6\u4E0A\u9650\uFF09\uFF1B
+      # .note / .always \u4ECD\u5148\u4E8E .decision \u539F\u5B50\u843D\u76D8\uFF1B\u54CD\u5E94\u5934\u4EC5\u5728 Origin
+      # \u547D\u4E2D\u767D\u540D\u5355\u65F6\u56DE\u5E94 ACAO\uFF08\u4E0D\u518D\u662F * \uFF09\u3002
+      allow_origin <- function(oh) {
+        if (is.null(origin0) || !nzchar(origin0)) return(FALSE)
+        nzchar(oh) && (identical(oh, origin0) ||
+          identical(oh, paste0(origin0, "/")))
+      }
       for (pt in sample.int(20000, 50L) + 20000L) {
         srv <- tryCatch(httpuv::startServer("127.0.0.1", pt, list(
           call = function(req) {
+            method <- or2(req$REQUEST_METHOD, "GET")
+            oh <- or2(req$HTTP_ORIGIN, "")
+            # CORS \u9884\u68C0\uFF1A\u4EC5\u56DE\u767D\u540D\u5355 origin \u4E0E\u5141\u8BB8\u7684\u65B9\u6CD5
+            if (identical(method, "OPTIONS")) {
+              if (!allow_origin(oh)) return(list(status = 403L,
+                headers = list("Content-Type" = "text/plain",
+                  "Connection" = "close"), body = "forbidden"))
+              # 200 (not 204) keeps an explicit Content-Length on every relay
+              # reply: a bodyless 204 left keep-alive framing ambiguous and a
+              # reused pooled connection later read garbage ("invalid status
+              # line", 2026-12). CORS accepts any 2xx preflight reply.
+              return(list(status = 200L, headers = list(
+                "Access-Control-Allow-Origin" = oh,
+                "Access-Control-Allow-Methods" = "POST, OPTIONS",
+                "Access-Control-Max-Age" = "600",
+                "Content-Type" = "text/plain"), body = ""))
+            }
+            ok_hdrs <- if (allow_origin(oh)) list(
+              "Access-Control-Allow-Origin" = oh) else list()
+            # \u72B6\u6001\u53D8\u66F4\u4EC5\u63A5\u53D7 POST\uFF1BGET \u5176\u5B83\u65B9\u6CD5\u4E00\u5F8B 405
+            if (!identical(method, "POST")) {
+              # Connection: close on every early-return reply (405/403) so
+              # curl never pools them; a dirtied pooled connection poisoned
+              # later requests ("invalid status line", 2026-12).
+              return(list(status = 405L, headers = c(ok_hdrs, list(
+                "Content-Type" = "text/plain",
+                "Allow" = "POST, OPTIONS",
+                "Connection" = "close")),
+                body = "method not allowed"))
+            }
+            # Origin \u6821\u9A8C\uFF1A\u5E26\u5934\u4E14\u4E0D\u5728\u767D\u540D\u5355 \u2192 403
+            if (nzchar(oh) && !allow_origin(oh)) {
+              return(list(status = 403L, headers = list(
+                "Content-Type" = "text/plain",
+                "Connection" = "close"), body = "forbidden"))
+            }
             qs <- or2(req$QUERY_STRING, "")
             id <- getq(qs, "id")
             what <- getq(qs, "what")
-            note <- getq(qs, "note")
+            # token \u6821\u9A8C\uFF1A\u7F3A\u5931/\u4E0D\u5339\u914D \u2192 403 \u4E14\u4E0D\u843D\u76D8
+            tok <- getq(qs, "token")
+            if (!identical(tok, tok0)) {
+              return(list(status = 403L, headers = list(
+                "Content-Type" = "text/plain",
+                "Connection" = "close"), body = "forbidden"))
+            }
+            # \u63D2\u8BDD/\u9644\u8A00 note \u643A\u5E26\u5728 POST body\uFF08UTF-8 \u539F\u6587\uFF09
+            note <- ""
+            tryCatch({
+              rb <- req$rook.input$read_lines()
+              if (length(rb)) note <- utils::URLdecode(paste(rb, collapse = ""))
+            }, error = function(e) NULL)
             always <- identical(what, "always")
             # .always \u5148\u4E8E .decision \u843D\u76D8\uFF1A\u7B49\u5F85\u6BB5 0.15s \u8F6E\u8BE2\u53EF\u80FD\u6B63\u597D\u843D\u5728\u4E24\u5199
             # \u4E4B\u95F4\uFF0C\u8BFB\u5230\u51B3\u5B9A\u65F6 .always \u5C1A\u672A\u5199\u51FA \u2192 \u201C\u672C\u4F1A\u8BDD\u603B\u662F\u5141\u8BB8\u201D\u9759\u9ED8
@@ -390,10 +460,8 @@
                 charToRaw(enc2utf8(note)))
             }
             ok <- decide(d, id, if (always) "allow" else what, note)
-            list(status = 200L, headers = list(
-              "Content-Type" = "text/plain",
-              "Access-Control-Allow-Origin" = "*",
-              "Access-Control-Allow-Headers" = "*"),
+            list(status = 200L, headers = c(ok_hdrs, list(
+              "Content-Type" = "text/plain")),
               body = if (ok) "daiRH-gate-ok" else "daiRH-gate-reject")
           }
         )), error = function(e) NULL)
@@ -416,7 +484,7 @@
       srv$stopServer()
       "done"
     },
-    args = list(d = dir, minutes = mins)
+    args = list(d = dir, minutes = mins, tok0 = relay_token, origin0 = origin)
   )
   # \u7B49\u5B50\u8FDB\u7A0B\u628A\u7AEF\u53E3\u5199\u51FA\uFF08\u5E26\u8D85\u65F6\u517C\u5BB9\uFF09\uFF1A\u5B50\u8FDB\u7A0B\u628A URL \u843D\u5728 gate \u76EE\u5F55\u3002
   # \u9884\u7B97 20s\uFF08\u5D4C\u5957 callr \u542F\u52A8\u6162\uFF1A\u771F\u9762\u677F\u91CC relay \u5B50\u8FDB\u7A0B\u8981\u51B7\u542F R+httpuv\uFF09
@@ -442,7 +510,7 @@
       cat("GATE-RELAY-FAIL (alive:", !isFALSE(px$is_alive()), ")\n", file = stderr())
     }
   }
-  list(process = px, url = url)
+  list(process = px, url = url, token = relay_token)
 }
 
 .dairh_gate_relay_stop <- function(relay) {
@@ -456,6 +524,27 @@
 # ui$relay_box\uFF08\u73AF\u5883\uFF0C\u5F15\u7528\u8BED\u4E49\uFF09\u2014\u2014list \u62F7\u8D1D\u4F1A\u628A\u5199\u56DE\u4E22\u5728\u672C\u5730\u5E27\uFF0C\u4E0B\u4E00\u6B21
 # ask \u53C8\u4ECE harness env \u62FF\u5230\u65E7\u6B7B\u53E5\u67C4\uFF0C\u6BCF\u6B21\u90FD\u91CD\u542F\u4E00\u4E2A\u65B0\u4E2D\u7EE7\u3001\u65E7\u4E2D\u7EE7\u6210\u5B64\u513F\u3002
 # \u63A2\u9488\u53EA\u5728\u7B49\u5F85\u671F\u8FD0\u884C\uFF1B\u95F4\u6B47\u671F\uFF08\u6A21\u578B\u56DE\u5408\uFF09\u7684\u4E2D\u7EE7\u6B7B\u4EA1\u7531\u4E0B\u4E00\u6B21\u7B49\u5F85\u7684\u9996\u63A2\u515C\u5E95\u3002
+# 0.14 \u5B89\u5168\uFF1A\u4ECE\u9762\u677F session \u63A8\u5BFC\u81EA\u8EAB origin\uFF08http://127.0.0.1:<panel_port>\uFF09\uFF0C
+# \u4F5C\u4E3A\u4E2D\u7EE7\u7684 Origin \u767D\u540D\u5355\uFF1B\u53D6\u4E0D\u5230\u65F6\u7559\u7A7A\uFF08\u4EC5\u63A5\u53D7\u65E0 Origin \u8BF7\u6C42\uFF0C
+# token \u515C\u5E95\uFF09\u3002
+.dairh_gate_panel_origin <- function(ui) {
+  if (is.null(ui) || is.null(ui$session)) return("")
+  cd <- tryCatch(
+    shiny::isolate({
+      p <- ui$session$clientData$url_protocol
+      h <- ui$session$clientData$url_hostname
+      pt <- ui$session$clientData$url_port
+      list(p = p, h = h, pt = pt)
+    }),
+    error = function(e) NULL
+  )
+  if (is.null(cd) || is.null(cd$h) || !nzchar(cd$h)) return("")
+  paste0(
+    if (is.null(cd$p) || !nzchar(cd$p)) "http://" else cd$p, "//",
+    cd$h,
+    if (!is.null(cd$pt) && nzchar(cd$pt)) paste0(":", cd$pt) else "")
+}
+
 .dairh_gate_relay_ensure <- function(ui, dir, mins = 240) {
   if (is.null(ui)) return(invisible(FALSE))
   box <- ui$relay_box
@@ -463,10 +552,15 @@
   proc <- box$process
   if (!is.null(proc) && isTRUE(proc$is_alive())) return(invisible(FALSE))
   if (!is.null(proc)) tryCatch(proc$kill(), error = function(e) NULL)
-  relay <- tryCatch(.dairh_gate_relay_start(dir, mins = mins), error = function(e) NULL)
+  relay <- tryCatch(
+    .dairh_gate_relay_start(dir, mins = mins,
+      origin = .dairh_gate_panel_origin(ui)),
+    error = function(e) NULL)
   if (is.null(relay)) return(invisible(FALSE))
   box$process <- relay$process
   box$url <- relay$url
+  box$token <- relay$token
+  box$origin <- .dairh_gate_panel_origin(ui)
   if (identical(Sys.getenv("DAIRH_GATE_DEBUG"), "1")) {
     cat("GATE-RELAY-RESTART:", if (nzchar(relay$url)) relay$url else "FAIL",
       "\n", file = stderr())
@@ -475,22 +569,25 @@
 }
 
 .dairh_gate_panel_card <- function(id, tool, agent, summary, relay_url = "",
-                                   brief = "", detail = "") {
+                                   brief = "", detail = "", relay_token = "") {
   who <- if (identical(agent, "sub")) "\u5B50\u4EE3\u7406" else "Agent"
   btn <- function(what, label, cls, with_note = FALSE) {
-    # \u51B3\u7B56\u8D70\u4E2D\u7EE7 fetch\uFF08\u5199\u51B3\u5B9A\u6587\u4EF6\uFF0C\u4E0D\u7ECF shiny \u8F93\u5165\u961F\u5217\u2014\u2014\u540C\u6B65\u5DE5\u5177
-    # \u5FAA\u73AF\u671F\u95F4\u8BE5\u961F\u5217\u88AB busyCount \u51BB\u7ED3\uFF09\uFF1B\u65E0\u4E2D\u7EE7\u65F6\u56DE\u843D onInputChange\u3002
-    # with_note = TRUE \u65F6\u643A\u5E26\u8F93\u5165\u6846\u91CC\u7684\u9644\u8A00\uFF08encodeURIComponent \u540E\u8D70 note \u53C2\u6570\uFF09
+    # \u51B3\u7B56\u8D70\u4E2D\u7EE7 POST\uFF08\u5199\u51B3\u5B9A\u6587\u4EF6\uFF0C\u4E0D\u7ECF shiny \u8F93\u5165\u961F\u5217\u2014\u2014\u540C\u6B65\u5DE5\u5177
+    # \u5FAA\u73AF\u671F\u95F4\u8BE5\u961F\u5217\u88AB busyCount \u51BB\u7ED3\uFF09\uFF1B0.14 \u5B89\u5168\uFF1A\u4EC5\u63A5 POST + token\uFF1B
+    # \u9644\u8A00\u8D70 POST body\uFF08encodeURIComponent\uFF0C\u4E0D\u518D\u53D7 GET URL \u957F\u5EA6\u9650\u5236\uFF09\uFF1B
+    # \u65E0\u4E2D\u7EE7\u65F6\u56DE\u843D onInputChange\u3002
     if (nzchar(relay_url)) {
       note_js <- if (with_note) {
         paste0(
           "var n=document.getElementById('gate_note_", id, "').value;",
-          "u += '&note=' + encodeURIComponent(n);"
+          "f=fetch(u,{method:'POST',body:encodeURIComponent(n)});"
         )
-      } else ""
+      } else {
+        "f=fetch(u,{method:'POST'});"
+      }
       sprintf(
-        "<button class='btn %s btn-sm' style='margin-left:6px' onclick=\"(function(){var u='%s?id=%s&what=%s';%sfetch(u)})()\">%s</button>",
-        cls, relay_url, id, what, note_js, label
+        "<button class='btn %s btn-sm' style='margin-left:6px' onclick=\"(function(){var u='%s?id=%s&what=%s&token=%s';%s})()\">%s</button>",
+        cls, relay_url, id, what, relay_token, note_js, label
       )
     } else {
       sprintf(
@@ -532,6 +629,7 @@
   card_sent <- FALSE
   ui <- .dairh_gate_ui_for(dir)
   relay_url_now <- as.character(ui$relay_box$url %||% "")
+  relay_token_now <- as.character(ui$relay_box$token %||% "")
   card_url <- "" # \u5DF2\u53D1\u5361\u7247\u6240\u7528\u7684\u4E2D\u7EE7 URL\uFF08\u7A7A = \u56DE\u843D\u7248\uFF09\uFF1B\u4E2D\u7EE7\u665A\u5230\u65F6\u6362\u7247
   last_tick <- NULL
   last_probe <- NULL
@@ -659,7 +757,8 @@
         if (!is.null(info)) as.character(info$summary) else "",
         relay_url_now,
         brief = if (!is.null(info)) as.character(info$brief %||% "") else "",
-        detail = if (!is.null(info)) as.character(info$detail %||% "") else ""
+        detail = if (!is.null(info)) as.character(info$detail %||% "") else "",
+        relay_token = relay_token_now
       )
       if (card_sent) {
         # \u6362\u7247\uFF1A\u5148\u64A4\u65E7\u5361\u518D\u6CE8\u65B0\u5361
@@ -744,7 +843,8 @@
 
 # swarm \u8FDB\u5EA6\u5361\uFF08dairh-gate-replace \u539F\u5730\u66F4\u65B0\uFF0C\u4E0D\u5806\u53E0\uFF09\uFF1A\u6BCF\u5B50\u4E00\u884C\u2014\u2014
 # \u6392\u961F\u4E2D / \u8FD0\u884C\u4E2D(\u6B65\u6570\u00B7\u5F53\u524D\u5DE5\u5177) / \u5B8C\u6210 / \u90E8\u5206 / \u5931\u8D25\u3002
-.dairh_swarm_card_html <- function(delegation_id, subs, relay_url = "") {
+.dairh_swarm_card_html <- function(delegation_id, subs, relay_url = "",
+                                   relay_token = "") {
   # 0.13 stop button: only rendered when the relay URL is known (the relay
   # process writes the .cancel marker; a Shiny input would be frozen while
   # the tool loop owns the main thread). this.disabled must be set through
@@ -752,8 +852,8 @@
   stop_btn <- if (nzchar(relay_url)) {
     sprintf(
       paste0("<button class='btn btn-danger btn-sm' style='margin-left:8px' ",
-        "onclick=\"(function(b){b.disabled=true;fetch('%s?id=%s&what=cancel')})(this)\">%s</button>"),
-      relay_url, delegation_id, "\u505C\u6B62"
+        "onclick=\"(function(b){b.disabled=true;fetch('%s?id=%s&what=cancel&token=%s',{method:'POST'})})(this)\">%s</button>"),
+      relay_url, delegation_id, relay_token, "\u505C\u6B62"
     )
   } else {
     ""
@@ -818,21 +918,24 @@
 # .note \u5E26\u56DE\uFF0C\u4E3B\u4EE3\u7406\u6309\u610F\u89C1\u91CD\u65B0\u89C4\u5212\uFF09\u3002\u51B3\u7B56\u4E0E\u6279\u51C6\u5361\u540C\u8DEF\uFF1A\u4E2D\u7EE7 fetch \u843D\u51B3\u5B9A
 # \u6587\u4EF6\uFF0C\u7B49\u5F85\u73AF\u7EAF\u6587\u4EF6\u8F6E\u8BE2\uFF1B\u6587\u4EF6\u5F52\u5C5E\u91CD\u53E0\u5728\u5361\u4E0A\u6807\u9EC4\u3002
 .dairh_board_card_html <- function(id, goal, board, overlap = character(0),
-                                   relay_url = "", round_label = "") {
+                                   relay_url = "", round_label = "",
+                                   relay_token = "") {
   btn <- function(what, label, cls, with_note = FALSE) {
     if (nzchar(relay_url)) {
       note_js <- if (with_note) {
         paste0(
           "var n=document.getElementById('gate_note_", id, "').value;",
-          "u += '&note=' + encodeURIComponent(n);"
+          "f=fetch(u,{method:'POST',body:encodeURIComponent(n)});"
         )
-      } else ""
+      } else {
+        "f=fetch(u,{method:'POST'});"
+      }
       sprintf(
-        "<button class='btn %s btn-sm' style='margin-left:6px' onclick=\"(function(b){b.disabled=true;b.innerHTML='%s';var u='%s?id=%s&what=%s';%sfetch(u)})(this)\">%s</button>",
+        "<button class='btn %s btn-sm' style='margin-left:6px' onclick=\"(function(b){b.disabled=true;b.innerHTML='%s';var u='%s?id=%s&what=%s&token=%s';%s})(this)\">%s</button>",
         cls, if (identical(what, "allow"))
           "\u5DF2\u786E\u8BA4\uFF0C\u8702\u7FA4\u6267\u884C\u4E2D\u2026" else
           "\u5DF2\u53D6\u6D88\uFF0C\u610F\u89C1\u5DF2\u9001\u56DE\u2026",
-        relay_url, id, what, note_js, label
+        relay_url, id, what, relay_token, note_js, label
       )
     } else {
       sprintf(
@@ -916,9 +1019,18 @@
   }, error = function(e) NULL)
   on.exit(tryCatch(unlink(bf, force = TRUE), error = function(e) NULL),
     add = TRUE)
-  # 0.14 \u515C\u5E95\u901A\u9053\uFF1A\u786E\u8BA4\u5361\u4E0D\u53EF\u89C1\u65F6\uFF08\u6295\u9012\u901A\u9053\u5076\u53D1\u5931\u7075\uFF0C\u5B9E\u6D4B\u591A\u8F6E\uFF09\uFF0C\u4E3B\u4F1A\u8BDD
+  # 0.14 \u5E94\u6025\u515C\u5E95\u901A\u9053\uFF1A\u786E\u8BA4\u5361\u4E0D\u53EF\u89C1\u65F6\uFF08\u6295\u9012\u901A\u9053\u5076\u53D1\u5931\u7075\uFF0C\u5B9E\u6D4B\u591A\u8F6E\uFF09\uFF0C\u4E3B\u4F1A\u8BDD
   # \u8DD1 dairh_board_confirm() \u8D70\u6587\u4EF6\u76F4\u5199\u786E\u8BA4\u2014\u2014\u843D\u4E00\u4E2A\u6307\u9488\u6587\u4EF6\u6307\u5411\u672C\u5361\u3002
-  pend <- file.path(tools::R_user_dir("daiRH", "data"), "pending-board.txt")
+  # 0.14 \u9694\u79BB\uFF1A\u6BCF\u4E2A\uFF08\u95E8\u76EE\u5F55 token, board id\uFF09\u4E00\u4E2A\u6307\u9488\u6587\u4EF6\uFF08pending-board/
+  # \u4E0B <tok>-<id>.txt\uFF09\u2014\u2014\u5171\u4EAB pending-board.txt \u65F6\u4E24\u4E2A\u9762\u677F\u4E92\u76F8\u9876\u5199\uFF0C
+  # \u5148\u786E\u8BA4\u7684\u4E00\u65B9\u4F1A\u8BEF\u5220\u522B\u4EBA\u6B63\u5728\u7B49\u7684\u6307\u9488\uFF08\u53CC\u9762\u677F\u5E76\u53D1\u5B9E\u6D4B\uFF09\u3002
+  tok_p <- gsub("[^A-Za-z0-9-]", "",
+    sub("^.*dairh-gate-", "", as.character(dir)[[1]]))
+  if (!nzchar(tok_p)) tok_p <- "anon"
+  pend_dir <- file.path(tools::R_user_dir("daiRH", "data"), "pending-board")
+  tryCatch(dir.create(pend_dir, showWarnings = FALSE, recursive = TRUE),
+    error = function(e) NULL)
+  pend <- file.path(pend_dir, paste0(tok_p, "-", id, ".txt"))
   on.exit(tryCatch(unlink(pend, force = TRUE), error = function(e) NULL),
     add = TRUE)
   tryCatch(writeLines(c(dir, id), pend), error = function(e) NULL)
@@ -966,9 +1078,10 @@
         .dairh_gate_relay_ensure(ui, dir)
       }
       ru <- as.character(ui$relay_box$url %||% "")
+      tok_now <- as.character(ui$relay_box$token %||% "")
       if (!card_sent || (nzchar(ru) && !identical(card_url, ru))) {
         html <- .dairh_board_card_html(id, goal, board, overlap, ru,
-          round_label = round_label)
+          round_label = round_label, relay_token = tok_now)
         if (card_sent) sw_send("dairh-gate-clear", list(id = id))
         sw_send("dairh-gate-append", list(html = html))
         card_sent <- TRUE
@@ -1127,7 +1240,8 @@
           it <- sc$items[[id]]
           html <- .dairh_gate_panel_card(id, it$tool, it$agent, it$summary,
             as.character((ui$relay_box$url %||% "") %||% ""),
-            brief = it$brief %||% "", detail = it$detail %||% "")
+            brief = it$brief %||% "", detail = it$detail %||% "",
+            relay_token = as.character(ui$relay_box$token %||% ""))
           sw_send("dairh-gate-append", list(html = html))
         }
         seen <- c(seen, new_ids)
@@ -1154,7 +1268,8 @@
       sw_send("dairh-gate-replace", list(
         id = paste0("swarm-", delegation_id),
         html = .dairh_swarm_card_html(delegation_id, subs,
-          relay_url = as.character((if (is.null(ui)) NULL else ui$relay_box$url) %||% ""))
+          relay_url = as.character((if (is.null(ui)) NULL else ui$relay_box$url) %||% ""),
+          relay_token = as.character((if (is.null(ui)) NULL else ui$relay_box$token) %||% ""))
       ))
     }
     Sys.sleep(0.5)

@@ -9,8 +9,8 @@ Authors@R: person("Shaoqing", "Dai",
 Description: An RStudio addin that provides an LLM agent chat panel with a
     full harness layer. It can chat with an OpenAI-compatible LLM (Ollama,
     DeepSeek, GLM, Kimi, local gateways such as magpie, ...), read/edit project
-    files, run R code safely in
-    a callr subprocess, and fetch R documentation as tools. The harness adds
+    files, run R code in an isolated callr subprocess (process separation,
+    not a sandbox), and fetch R documentation as tools. The harness adds
     a tool registry with user-defined tools and hooks, a hard per-turn tool
     budget, and jsonl call tracing, exposed through three frontends: a
     background chat panel, a classic gadget, and a console CLI.
@@ -30,7 +30,6 @@ Imports:
     httpuv,
     jsonlite,
     later,
-    mirai (>= 2.0.0),
     ps,
     rstudioapi,
     shinychat (>= 0.5.0),

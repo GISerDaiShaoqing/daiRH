@@ -484,13 +484,18 @@
 }
 
 # ---- \u73AF\u5883\u6458\u8981 ---------------------------------------------------------------
+# 0.14 \u54E8\u5175\u4FEE\u590D\uFF1aget() \u5931\u8D25\u7684\u5360\u4F4D\u4E0D\u80FD\u7528 NA\u2014\u2014is.na \u5BF9 environment/function
+# \u8FD4\u56DE logical(0)\uFF08[1] \u53D6\u51FA NA\uFF0Cif(NA) \u76F4\u63A5\u62A5\u9519\uFF09\uFF0C\u4E14\u4F1A\u628A\u9996\u5143\u7D20\u4E3A NA \u7684\u6B63\u5E38
+# \u5411\u91CF\uFF08c(NA,1,2)\uFF09\u8BEF\u5224\u4E22\u5F03\u3002\u6539\u7528\u552F\u4E00\u73AF\u5883\u54E8\u5175 + identical \u7CBE\u786E\u5224\u522B\uFF1A
+# \u4E09\u7C7B\u5BF9\u8C61\uFF08environment/function/c(NA,1,2)\uFF09\u96F6\u8B66\u544A\u3001\u5206\u7C7B\u6B63\u5E38\u3002
 .dai_workspace_summary <- function() {
   objs <- ls(globalenv(), all.names = FALSE, sorted = TRUE)
   if (!length(objs)) return("\u5DE5\u4F5C\u533A\u76EE\u524D\u6CA1\u6709\u5168\u5C40\u5BF9\u8C61\u3002")
   objs <- utils::head(objs, 80)
+  sentinel <- new.env(parent = emptyenv())
   info <- vapply(objs, function(nm) {
-    o <- tryCatch(get(nm, envir = globalenv()), error = function(e) NA)
-    if (is.na(o)[1] && !is.list(o)) return(NA_character_)
+    o <- tryCatch(get(nm, envir = globalenv()), error = function(e) sentinel)
+    if (identical(o, sentinel)) return(NA_character_)
     cls <- tryCatch(class(o)[1], error = function(e) "?")
     dim_txt <- tryCatch(
       {

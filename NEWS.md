@@ -28,6 +28,23 @@
   （探针重启换端口后，"停止本轮"按钮不再指向死端口）；面板启动 5 秒后台
   预热中继（首次点击停止时通道已就绪）；清空对话/新一轮用户消息都会清
   打断位与未消费插话，不会串轮。
+* **发版前安全加固**（0.14.0 收尾合入）：批准门中继收紧——状态变更只收
+  POST（GET 一律 405）、32 位随机 token 校验（缺/错 403 且不落盘）、
+  Origin 白名单（仅面板自身 origin 回 ACAO，不再回 `*`）、OPTIONS 预检
+  200 + ACAO/ACAM（响应一律带 Content-Length：bodyless 204 会让 curl
+  连接池复用时读到 "invalid status line"；403/405 另带 `Connection: close`
+  不入池）。前端五处 fetch 改 POST + token，插话文本走 POST body
+  （UTF-8 原文，解除 GET URL 长度上限）。删除 mirai 残留（工具循环 0.13
+  起已同步跑 Shiny 主线程，ExtendedTask/mirai 实验作古，Imports 去依赖）。
+  `workspace_summary` 哨兵修复：environment / function / 首元素为 NA 的
+  向量不再被 `is.na` 误判（唯一环境哨兵 + `identical`，零警告）。
+  `config.json` 落盘后非 Windows 下 `chmod 0600`（文件可能含 api_key）。
+  任务板应急兜底指针从共享 pending-board.txt 改为 `pending-board/` 下按
+  （门 token + id）隔离——双面板并发确认互不误删；
+  `dairh_board_confirm` 帮助页明示这是"确认卡不可见时的应急兜底通道"，
+  新增 `which` 参数在多个待确认时指定确认哪一个。安全表述诚实化：
+  `run_r_code` 是进程隔离不是沙箱（DESCRIPTION/README 明示子进程以用户
+  完整权限运行，真正的闸门是批准门与参数审查）。
 
 # daiRH 0.13.0
 

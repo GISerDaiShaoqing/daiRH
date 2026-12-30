@@ -77,7 +77,6 @@ DAI_LLM_PRESETS <- list(
   `opencode.go.responses` = list(
     provider = "openai",
     # \u540C\u7F51\u5173\u7684 OpenAI Responses \u534F\u8BAE\u5165\u53E3\uFF08{base_url}/responses\uFF09\uFF1B
-    # \u5185\u7F6E\u6E05\u5355\u7167 ZCode \u6A21\u677F\uFF08zcode-builtin.json\uFF09\u7684 builtinModelIds\u3002
     base_url = "https://opencode.ai/inference/go/openai/v1",
     model = "gpt-6-luna",
     models = c("gpt-6-luna", "gpt-5.6-luna", "grok-4.7", "grok-4.6")
@@ -85,7 +84,6 @@ DAI_LLM_PRESETS <- list(
   `opencode.go.messages` = list(
     provider = "anthropic",
     # \u540C\u7F51\u5173\u7684 Anthropic Messages \u534F\u8BAE\u5165\u53E3\uFF08{base_url}/messages\uFF09\uFF1B
-    # \u5185\u7F6E\u6E05\u5355\u7167 ZCode \u6A21\u677F\uFF08zcode-builtin.json\uFF09\u7684 builtinModelIds\u3002
     # \u6CE8\u610F\u5FC5\u987B\u5E26 /go/ \uFF1A\u4E0D\u5E26\u6253\u5230\u7684\u662F\u6309 credits \u8BA1\u8D39\u7684\u666E\u901A\u5165\u53E3\uFF0C\u4F1A\u62A5 402\u3002
     base_url = "https://opencode.ai/inference/go/anthropic/v1",
     model = "minimax-m3",
@@ -368,6 +366,12 @@ dairh_config_set <- function(...) {
     new_cfg, auto_unbox = TRUE, pretty = TRUE, null = "null"
   )
   writeLines(json, dairh_config_path(), useBytes = TRUE)
+  # 0.14: config.json may carry an api_key (literal or env: name) - keep it
+  # owner-only on POSIX; a fresh file under a permissive umask would otherwise
+  # be group/world-readable.
+  if (!identical(.Platform$OS.type, "windows")) {
+    tryCatch(Sys.chmod(dairh_config_path(), "0600"), error = function(e) NULL)
+  }
   invisible(new_cfg)
 }
 

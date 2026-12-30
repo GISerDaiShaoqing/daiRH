@@ -56,3 +56,37 @@ test_that("addin registry fields and bindings", {
   )
   expect_true(all(bindings %in% funs))
 })
+
+# 0.14 sentinel fix: the get() error placeholder used to be NA, but is.na()
+# on environment/function returns logical(0) ([1] -> NA, if(NA) errors) and
+# vectors led by NA (c(NA,1,2)) were misclassified as NA. A unique sentinel
+# environment + identical() must classify all three cleanly, with zero
+# warnings.
+test_that("workspace summary: env/fun/NA-led vector classified warn-free", {
+  e_nm <- paste0("dairh_ws_env_", Sys.getpid())
+  f_nm <- paste0("dairh_ws_fun_", Sys.getpid())
+  v_nm <- paste0("dairh_ws_vec_", Sys.getpid())
+  a_nm <- paste0("dairh_ws_active_", Sys.getpid())
+  assign(e_nm, new.env(parent = emptyenv()), envir = globalenv())
+  assign(f_nm, function(x) x, envir = globalenv())
+  assign(v_nm, c(NA, 1, 2), envir = globalenv())
+  makeActiveBinding(a_nm, function() stop("boom"), globalenv())
+  on.exit({
+    rm(list = c(e_nm, f_nm, v_nm, a_nm), envir = globalenv())
+  }, add = TRUE)
+
+  warns <- character(0)
+  out <- withCallingHandlers(
+    .dai_workspace_summary(),
+    warning = function(w) {
+      warns <<- c(warns, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_length(warns, 0)
+  expect_match(out, paste0(e_nm, " : environment"), fixed = TRUE)
+  expect_match(out, paste0(f_nm, " : function"), fixed = TRUE)
+  expect_match(out, paste0(v_nm, " : numeric (len 3)"), fixed = TRUE)
+  # the erroring active binding rides the sentinel branch -> shown as NA
+  expect_match(out, paste0(a_nm, " : NA"), fixed = TRUE)
+})

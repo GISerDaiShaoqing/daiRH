@@ -698,7 +698,7 @@ dairh_panel_ui <- function(cfg = NULL) {
       # \u8BF4\u660E\u5199\u5728\u8FD9\u91CC\uFF08R #\uFF09\uFF1Aappend \u65F6 msg.html \u5FC5\u987B\u662F\u6807\u91CF\u2014\u2014\u5386\u53F2\u4E0A
       # \u5361\u7247 HTML \u66FE\u88AB paste0 \u5411\u91CF\u56DE\u6536\u6210\u6570\u7EC4\uFF0C\u8FD9\u91CC\u5F52\u4E00\u5316\u9632\u5FA1\uFF1B
       # \u5E42\u7B49\u53BB\u91CD\uFF08\u52A0\u5361\u524D\u5148\u5220\u540C data-gate-id \u7684\u65E7\u5361\uFF09\u5BF9\u6362\u5361\u65F6\u670D\u52A1\u7AEF
-      # clear \u5076\u53D1\u672A\u751F\u6548\u7684\u573A\u666F\u5151\u5E95\u3002
+      # clear \u5076\u53D1\u672A\u751F\u6548\u7684\u573A\u666F\u515C\u5E95\u3002
       shiny::tags$script(shiny::HTML(paste(c(
         "Shiny.addCustomMessageHandler('dairh-gate-append', function(msg) {",
         "  const bar = document.getElementById('gate_bar');",
@@ -737,6 +737,7 @@ dairh_panel_ui <- function(cfg = NULL) {
       shiny::tags$script(shiny::HTML(paste(c(
         "Shiny.addCustomMessageHandler('dairh-relay-url', function(msg) {",
         "  window.dairhRelayUrl = msg.url;",
+        "  window.dairhRelayToken = msg.token || '';",
         "});",
         "Shiny.addCustomMessageHandler('dairh-queued-clear', function(msg) {",
         "  document.querySelectorAll('.dairh-queued-bubble').forEach(function(e) { e.remove(); });",
@@ -762,8 +763,8 @@ dairh_panel_ui <- function(cfg = NULL) {
         "  const b = ev.target && ev.target.closest ? ev.target.closest('#dairh_stop_btn') : null;",
         "  if (!b) return;",
         "  const u = window.dairhRelayUrl;",
-        "  if (!u) { window.dairhBubble('\u505C\u6B62\u901A\u9053\u672A\u5C31\u7EEA\uFF08\u4E2D\u7EE7\u5C1A\u672A\u542F\u52A8\uFF09\uFF0C\u7A0D\u5019\u518D\u8BD5\u3002'); return; }",
-        "  fetch(u + '?id=main&what=cancel').catch(function() {",
+        "  if (!u || !window.dairhRelayToken) { window.dairhBubble('\u505C\u6B62\u901A\u9053\u672A\u5C31\u7EEA\uFF08\u4E2D\u7EE7\u5C1A\u672A\u542F\u52A8\uFF09\uFF0C\u7A0D\u5019\u518D\u8BD5\u3002'); return; }",
+        "  fetch(u + '?id=main&what=cancel&token=' + window.dairhRelayToken, {method:'POST'}).catch(function() {",
         "    window.dairhBubble('\u505C\u6B62\u8BF7\u6C42\u5931\u8D25\uFF08\u4E2D\u7EE7\u53EF\u80FD\u5DF2\u91CD\u542F\uFF09\uFF0C\u672C\u8F6E\u7ED3\u675F\u540E\u81EA\u52A8\u6062\u590D\u3002');",
         "  });",
         "});",
@@ -776,8 +777,8 @@ dairh_panel_ui <- function(cfg = NULL) {
         "  if (!txt.trim()) { ev.preventDefault(); return; }",
         "  const u = window.dairhRelayUrl;",
         "  const msg = txt.trim();",
-        "  if (u) {",
-        "    fetch(u + '?id=main&what=insert&note=' + encodeURIComponent(msg.slice(0, 400))).then(function(r) {",
+        "  if (u && window.dairhRelayToken) {",
+        "    fetch(u + '?id=main&what=insert&token=' + window.dairhRelayToken, {method:'POST', body: msg.slice(0, 400)}).then(function(r) {",
         "      if (r.ok) window.dairhBubble('\u5DF2\u6392\u961F/\u63D2\u8BDD\uFF1A' + msg.slice(0, 60) + (msg.length > 60 ? '\u2026' : ''));",
         "    }).catch(function() { window.dairhBubble('\u53D1\u9001\u5931\u8D25\uFF1A\u901A\u9053\u672A\u5C31\u7EEA\uFF0C\u7A0D\u5019\u91CD\u8BD5\u6216\u7B49\u672C\u8F6E\u7ED3\u675F\u540E\u518D\u53D1\u3002'); });",
         "  } else {",
@@ -823,12 +824,6 @@ dairh_panel_ui <- function(cfg = NULL) {
 # \u5426\u5219\u7528\u6237\u53EA\u770B\u5230\u7A7A\u58F3\u9762\u677F\u627E\u4E0D\u5230\u4EFB\u4F55\u7EBF\u7D22\uFF08Provider \u5199\u574F\u65F6\u66FE\u5C31\u662F\u8FD9\u6837\uFF09\u3002
 .dairh_panel_server_impl <- function(cfg) {
   function(input, output, session) {
-    # 0.10 \u6279\u51C6\u95E8\u4E0E shinychat ExtendedTask \u7684\u5171\u540C\u524D\u63D0\uFF1A\u9762\u677F\u5FC5\u987B\u8BBE mirai daemons\u3002
-    # \u5B9E\u6D4B\uFF08daiRH-outputs/tmp-e2e\uFF09\uFF1A\u4E0D\u8BBE\u65F6 ExtendedTask \u540C\u6B65\u56DE\u9000\uFF08invoke \u963B\u585E\u4E3B\u7EBF\u7A0B 2s \u5B9E\u6D4B\uFF09\uFF0C
-    # \u5DE5\u5177\u5FAA\u73AF\u5360\u6B7B\u4E8B\u4EF6\u5FAA\u73AF\u2014\u2014\u6279\u51C6\u95E8\u7684\u6587\u4EF6\u8F6E\u8BE2\u4F1A\u628A\u81EA\u5DF1\u9501\u6B7B\uFF08\u626B\u63CF observer \u9965\u6B7B\uFF0C
-    # \u65E0\u4EBA\u5199\u51B3\u5B9A\uFF0C\u5FC5\u7136\u8D85\u65F6\uFF09\uFF0C\u804A\u5929\u6D41\u5F0F\u4E5F\u4E0D\u8DDF\u624B\u3002\u8BBE daemons \u540E\u5DE5\u5177\u5FAA\u73AF\u771F\u8FDB
-    # worker \u8FDB\u7A0B\uFF0C\u4E3B\u7EBF\u7A0B\u4E8B\u4EF6\u5FAA\u73AF\u4FDD\u6301\u6D3B\u3002\u5931\u8D25\u4E0D\u963B\u65AD\u9762\u677F\uFF08\u964D\u7EA7\u56DE\u65E7\u884C\u4E3A\uFF09\u3002
-    tryCatch(mirai::daemons(2), error = function(e) NULL)
     init_err <- NULL
     client <- tryCatch(
       dairh_new_agent(cfg),
@@ -878,7 +873,7 @@ dairh_panel_ui <- function(cfg = NULL) {
     hint_env$fired <- FALSE
 
     # 0.10 \u6279\u51C6\u95E8\uFF08\u76F4\u8FDE\u6A21\u5F0F\uFF09\uFF1A\u5DE5\u5177\u5FAA\u73AF\u5B9E\u6D4B\u540C\u6B65\u8DD1\u5728 Shiny \u4E3B\u7EBF\u7A0B
-    # \uFF08shiny 1.14.0 ExtendedTask \u5728 daemons \u5DF2\u8BBE\u65F6\u4ECD\u540C\u6B65\uFF1BinvalidateLater \u4E0D\u5728\u5168\u5C40
+    # \uFF08invalidateLater \u4E0D\u5728\u5168\u5C40
     # later \u961F\u5217\u4E0A\uFF0Cobserver \u679C\u6784\u5728\u540C\u6B65\u5FAA\u73AF\u91CC\u5168\u9965\u6B7B\uFF09\u3002\u56E0\u6B64\u5361\u7247\u6CE8\u5165/\u64A4\u5361/\u70B9\u51FB
     # \u5168\u90E8\u7531 gate.R \u7684\u7B49\u5F85\u6BB5\u76F4\u8FDE\u5904\u7406\uFF1B\u8FD9\u91CC\u53EA\u521B\u76EE\u5F55\u3001\u6301\u653E\u884C\u540D\u5355\u3001\u628A
     # session+\u540D\u5355\u6CE8\u518C\u5230 harness env\uFF08\u4E0D\u8FDB state\u2014\u2014session \u4E0D\u53EF\u5E8F\u5217\u5316\u8FDB worker\uFF09\u3002
@@ -938,8 +933,12 @@ dairh_panel_ui <- function(cfg = NULL) {
         u0 <- if (file.exists(rf))
           tryCatch(trimws(readLines(rf, warn = FALSE)[[1]]), error = function(e) "")
         else ""
+        # 0.14 \u5B89\u5168\u52A0\u56FA\uFF1Atoken \u4E0E URL \u4E00\u8D77\u4E0B\u53D1\uFF08\u524D\u7AEF fetch \u643A\u5E26\uFF09
+        tk0 <- if (is.null(ui0$relay_box$token)) "" else
+          as.character(ui0$relay_box$token)
         if (nzchar(u0)) tryCatch(
-          session$sendCustomMessage("dairh-relay-url", list(url = u0)),
+          session$sendCustomMessage("dairh-relay-url",
+            list(url = u0, token = tk0)),
           error = function(e) NULL)
       }, delay = 5)
     }
@@ -978,7 +977,6 @@ dairh_panel_ui <- function(cfg = NULL) {
           identical(.dairh_harness_env$panel_gate_ui$session, session)) {
         .dairh_harness_env$panel_gate_ui <- NULL
       }
-      tryCatch(mirai::daemons(0), error = function(e) NULL) # \u56DE\u6536 daemon \u5B50\u8FDB\u7A0B
       invisible(NULL)
     })
 
@@ -1195,8 +1193,12 @@ dairh_panel_ui <- function(cfg = NULL) {
         u0 <- if (file.exists(rf))
           tryCatch(trimws(readLines(rf, warn = FALSE)[[1]]), error = function(e) "")
         else ""
+        ui0g <- .dairh_gate_ui_for(gate_dir)
+        tk0f <- if (is.null(ui0g$relay_box$token)) "" else
+          as.character(ui0g$relay_box$token)
         if (nzchar(u0)) tryCatch(
-          session$sendCustomMessage("dairh-relay-url", list(url = u0)),
+          session$sendCustomMessage("dairh-relay-url",
+            list(url = u0, token = tk0f)),
           error = function(e) NULL)
         ins_msg <- .dairh_flush_insert_file(gate_dir, attr(client, ".dairh_state"))
         if (is.null(ins_msg)) return()

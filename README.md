@@ -17,7 +17,7 @@
 
 - 任何 **OpenAI 兼容**端点都能接：Ollama（本机/局域网）、DeepSeek、智谱 GLM、Kimi、OpenAI、自建网关都只是"填 `base_url` + 模型名"的事
 - 0.12 起内置 [magpie](https://github.com/yetone/magpie) 本地网关：provider 单选里多一行 `magpie`，网关地址自动发现，各家模型一张 `provider/model` 清单
-- 底层流水线：[ellmer](https://ellmer.tidyverse.org)（对话/工具调用）+ [shinychat](https://posit-dev.github.io/shinychat/)（流式聊天气泡）+ [callr](https://callr.r-lib.org)（子进程安全执行）
+- 底层流水线：[ellmer](https://ellmer.tidyverse.org)（对话/工具调用）+ [shinychat](https://posit-dev.github.io/shinychat/)（流式聊天气泡）+ [callr](https://callr.r-lib.org)（子进程隔离执行）
 
 ## 安装
 
@@ -408,7 +408,9 @@ cache_read 之和，缓存命中的部分照样占窗口；0.8 修：缓存计�
 
 - 文件操作默认**限制在当前项目目录**内（`restrict_paths`）
 - `run_r_code` 在 **callr 子进程**执行：不污染 RStudio 会话、可设超时（5–600s）、结果只回传文本；
-  0.13 起子代理默认走常驻子进程（`run_r_session`）——隔离性不变，只是不再每段冷启动
+  0.13 起子代理默认走常驻子进程（`run_r_session`）——隔离性不变，只是不再每段冷启动。
+  注意：这是**进程隔离、不是沙箱**——子进程以你的完整用户权限运行，代码能做你账号能做的
+  任何事（联网、写盘、装包都不受限）；真正的闸门是批准门（`confirm`）与参数审查（`review`）
 - 所有工具失败都以 `FAIL: ...` 文本回传给模型（不会炸面板），模型按提示自我修正
 - 变更前批准门（`confirm`，默认关）：写/执行类工具执行前弹批准卡，等你点头
 - 工具参数 LLM 审查（`review`，0.12，**默认关**）：名单内工具执行前先让一个模型判

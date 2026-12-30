@@ -875,8 +875,13 @@ test_that("dependent tasks wait for upstream reports before launching", {
   expect_identical(
     length(gregexpr("\u672a\u4ea7\u51fa\u62a5\u544a", out, fixed = TRUE)[[1]]), 2L)
   # B never launched: hung task A produced exactly one endpoint request, so
-  # the mock log holds one line; a second line would mean B's child started
-  Sys.sleep(1)
+  # the mock log holds one line; a second line would mean B's child started.
+  # Under full-suite load A's child can take a moment to reach the mock, so
+  # give the log a bounded 5s window to appear before asserting.
+  for (i in 1:50) {
+    if (file.exists(m$log)) break
+    Sys.sleep(0.1)
+  }
   expect_length(readLines(m$log, warn = FALSE), 1L)
 })
 

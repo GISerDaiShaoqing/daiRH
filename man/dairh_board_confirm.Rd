@@ -3,15 +3,18 @@
 \name{dairh_board_confirm}
 
 \encoding{UTF-8}\alias{dairh_board_confirm}
-\title{手动确认待定的任务板（确认卡不可见时的兑底通道）}
+\title{手动确认待定的任务板（确认卡不可见时的应急兑底通道）}
 \usage{
-dairh_board_confirm(answer = NULL, note = NULL)
+dairh_board_confirm(answer = NULL, note = NULL, which = NULL)
 }
 \arguments{
 \item{answer}{预填的回答（"y"/"n"/"s"；空 = 控制台 readline 交互），
 供测试与脚本化使用}
 
 \item{note}{预填的取消意见（answer="n" 时生效；空 = readline 交互）}
+
+\item{which}{多个待确认时的序号（1 起，按等待时间从早到晚排；
+空 = 交互挑选，脚本化调用默认取第 1 个）}
 }
 \value{
 隐式；已确认/已取消为 TRUE，无待确认或已过期为 FALSE。
@@ -23,4 +26,8 @@ dairh_board_confirm(answer = NULL, note = NULL)
 y（开始执行）/ n（取消并输入意见，意见原文送回主代理重新规划）/
 s（暂不处理，稍后再来）。确认走文件直写，与卡片点击等效；
 确认环境在 0.15 秒内消费决定。
+}
+\details{
+多面板（多个项目/窗口同时跑 daiRH）时各自留指针文件，本函数会
+列出全部待确认项并让你挑一个；确认其一不影响其余。
 }

@@ -164,7 +164,7 @@ test_that("config roundtrip for gate fields", {
 })
 
 # 0.10 regression: the panel gate handshake must survive a REAL second process
-# (mirai worker <-> Shiny main thread). Sync-fallback deadlocks are invisible to
+# (panel child <-> Shiny main thread). Sync-fallback deadlocks are invisible to
 # single-process tests, so this exercises the file protocol across PIDs.
 test_that("panel gate handshake works across real processes", {
   has_gate <- tryCatch(
@@ -323,8 +323,11 @@ test_that("gate relay restarts after death and serves decisions", {
 
   # "always" must land its marker BEFORE the decision file so the 0.15s
   # wait-loop poll can never observe a decision without the promotion marker
-  req <- paste0("GET /decide?id=g-restart-1&what=always HTTP/1.0\r\n",
-    "Host: 127.0.0.1\r\nConnection: close\r\n\r\n")
+  # 0.14: the relay is POST+token only, so the raw socket request carries the
+  # token read back from ui$relay_box (the ensure() restart re-keyed it)
+  req <- paste0("POST /decide?id=g-restart-1&what=always&token=",
+    ui$relay_box$token, " HTTP/1.0\r\n",
+    "Host: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
   sc <- suppressWarnings(socketConnection("127.0.0.1", port,
     open = "r+b", timeout = 5))
   writeBin(charToRaw(req), sc)
@@ -554,7 +557,8 @@ test_that("relay child answers real HTTP decisions (bare-closure hygiene)", {
   dir <- tempfile(pattern = "daiRH-relay-http-")
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
   on.exit(unlink(dir, recursive = TRUE, force = TRUE), add = TRUE)
-  relay <- tryCatch(.dairh_gate_relay_start(dir, mins = 1),
+  relay <- tryCatch(.dairh_gate_relay_start(dir, mins = 1,
+    origin = "http://127.0.0.1:7654"),
     error = function(e) NULL)
   if (is.null(relay) || !nzchar(relay$url)) {
     alive <- if (is.null(relay)) NA else isTRUE(relay$process$is_alive())
@@ -565,58 +569,115 @@ test_that("relay child answers real HTTP decisions (bare-closure hygiene)", {
     tryCatch(.dairh_gate_relay_stop(relay), error = function(e) NULL),
     add = TRUE
   )
-  hit <- function(qs) {
-    httr2::req_perform(
-      httr2::req_timeout(httr2::request(paste0(relay$url, "?", qs)), 15))
+  hit <- function(qs, body = NULL) {
+    req <- httr2::request(paste0(relay$url, "?", qs))
+    if (is.null(body)) req <- httr2::req_method(req, "POST")
+    else req <- httr2::req_body_raw(req, body)
+    httr2::req_perform(httr2::req_timeout(req, 15))
   }
-  # allow over real HTTP -> atomic decision file (the card button's path)
-  r <- hit("id=rel-http-1&what=allow")
+  # 0.14: httr2 throws on 4xx/5xx; capture the condition and read the status
+  # from its message (format "HTTP <code> ...")
+  st_of <- function(qs, origin = NULL, method = "GET") {
+    req <- httr2::request(paste0(relay$url, "?", qs))
+    if (!is.null(origin)) req <- httr2::req_headers(req, Origin = origin)
+    if (!identical(method, "GET")) req <- httr2::req_method(req, method)
+    e <- tryCatch(httr2::req_perform(httr2::req_timeout(req, 15)),
+      error = function(e) e)
+    msg <- if (inherits(e, "error")) paste(conditionMessage(e)) else ""
+    out <- NA_integer_
+    m <- regmatches(msg, regexpr("HTTP [0-9]{3}", msg))
+    if (length(m)) out <- as.integer(sub("HTTP ", "", m))
+    out
+  }
+  # 0.14 security: POST-only + token + Origin whitelist
+  tok <- relay$token
+  okq <- function(qs) paste0(qs, "&token=", tok)
+  # GET is rejected with 405 Method Not Allowed
+  expect_identical(st_of("id=rel-http-1&what=allow&token=whatever"), 405L)
+  expect_false(file.exists(file.path(dir, "rel-http-1.decision")))
+  # POST without token -> 403, nothing lands
+  expect_identical(st_of("id=rel-http-1&what=allow", method = "POST"), 403L)
+  expect_false(file.exists(file.path(dir, "rel-http-1.decision")))
+  # POST with wrong token -> 403
+  expect_identical(st_of(paste0("id=rel-http-1&what=allow&token=",
+    paste(rep("0", 32L), collapse = "")), method = "POST"), 403L)
+  expect_false(file.exists(file.path(dir, "rel-http-1.decision")))
+  # POST with foreign Origin -> 403 even with a good token
+  expect_identical(
+    st_of("id=rel-http-1&what=allow&token=whatever",
+      origin = "http://evil.example:1", method = "POST"), 403L)
+  expect_false(file.exists(file.path(dir, "rel-http-1.decision")))
+  # POST with the panel's own Origin -> 200, response carries ACAO (not *)
+  own <- httr2::req_perform(
+    httr2::req_timeout(httr2::req_headers(
+      httr2::req_method(httr2::request(paste0(relay$url,
+        "?id=rel-http-1&what=allow&token=", tok)), "POST"),
+      Origin = "http://127.0.0.1:7654"), 15))
+  expect_identical(httr2::resp_status(own), 200L)
+  expect_identical(httr2::resp_body_string(own), "daiRH-gate-ok")
+  acao <- httr2::resp_header(own, "Access-Control-Allow-Origin")
+  expect_identical(acao, "http://127.0.0.1:7654")
+  # OPTIONS preflight from the whitelisted origin
+  pf <- httr2::req_perform(
+    httr2::req_timeout(httr2::req_method(httr2::req_headers(
+      httr2::request(paste0(relay$url, "?id=x")),
+      Origin = "http://127.0.0.1:7654"), "OPTIONS"), 15))
+  expect_identical(httr2::resp_status(pf), 200L)
+  expect_identical(httr2::resp_header(pf, "Access-Control-Allow-Methods"),
+    "POST, OPTIONS")
+  # allow over real HTTP POST -> atomic decision file (the card button's path)
+  r <- hit(okq("id=rel-http-1&what=allow"))
   expect_identical(httr2::resp_status(r), 200L)
   expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
   expect_identical(trimws(readLines(file.path(dir, "rel-http-1.decision"),
     warn = FALSE)[[1]]), "allow")
-  # deny with a URL-encoded note -> .decision + .note
-  r <- hit("id=rel-http-2&what=deny&note=fix%20it%20please")
+  # deny with note in the POST body -> .note BEFORE .decision
+  r <- httr2::req_perform(
+    httr2::req_timeout(
+      httr2::req_body_raw(
+        httr2::request(paste0(relay$url,
+          "?id=rel-http-2&what=deny&token=", tok)),
+        "fix it please"), 15))
   expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
+  expect_identical(trimws(readLines(file.path(dir, "rel-http-2.note"),
+    warn = FALSE, encoding = "UTF-8") |> paste(collapse = "")), "fix it please")
   expect_identical(trimws(readLines(file.path(dir, "rel-http-2.decision"),
     warn = FALSE)[[1]]), "deny")
-  expect_identical(trimws(readLines(file.path(dir, "rel-http-2.note"),
-    warn = FALSE)[[1]]), "fix it please")
   # always -> .always marker lands before the allow decision
-  r <- hit("id=rel-http-3&what=always")
+  r <- hit(okq("id=rel-http-3&what=always"))
   expect_true(file.exists(file.path(dir, "rel-http-3.always")))
   expect_identical(trimws(readLines(file.path(dir, "rel-http-3.decision"),
     warn = FALSE)[[1]]), "allow")
   # unknown what / illegal id rejected without touching the dir
-  r <- hit("id=rel-http-4&what=banana")
+  r <- hit(okq("id=rel-http-4&what=banana"))
   expect_identical(httr2::resp_body_string(r), "daiRH-gate-reject")
   expect_false(file.exists(file.path(dir, "rel-http-4.decision")))
-  r <- hit("id=%24bad%24&what=allow")
+  r <- hit(okq("id=%24bad%24&what=allow"))
   expect_identical(httr2::resp_body_string(r), "daiRH-gate-reject")
   # 0.13 cancel verb -> <id>.cancel marker only (the swarm stop button's path);
   # the id is a delegation id, not a gate request id
-  r <- hit("id=d1735000000000-1a2f&what=cancel")
+  r <- hit(okq("id=d1735000000000-1a2f&what=cancel"))
   expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
   expect_true(file.exists(file.path(dir, "d1735000000000-1a2f.cancel")))
   expect_false(file.exists(file.path(dir, "d1735000000000-1a2f.decision")))
   # 0.14 insert verb: messages typed during a busy turn land as <id>.insert;
-  # several pile up joined by a \u0002 byte; the note is NOT duplicated as
-  # .note for inserts; an empty note is rejected
+  # several pile up joined by a \u0002 byte; the note rides the POST body; an
+  # empty body is rejected; the note is NOT duplicated as .note for inserts
   ins <- file.path(dir, "main.insert")
-  r <- hit("id=main&what=insert&note=%E4%BD%A0%E5%A5%BD")
+  r <- hit(okq("id=main&what=insert"), "\u4f60\u597d")
   expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
   expect_identical(readBin(ins, "raw", n = 1e6), charToRaw("\u4f60\u597d"))
-  r <- hit("id=main&what=insert&note=second")
+  r <- hit(okq("id=main&what=insert"), "second")
   expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
   expect_identical(readBin(ins, "raw", n = 1e6),
     charToRaw("\u4f60\u597d\u0002second"))
   expect_false(file.exists(file.path(dir, "main.note")))
-  r <- hit("id=main&what=insert")
+  r <- hit(okq("id=main&what=insert"))
   expect_identical(httr2::resp_body_string(r), "daiRH-gate-reject")
   # 0.14: the note must land BEFORE the decision (same-origin race as
   # .always) \u2014 a wait loop that reads the decision exits immediately, so a
   # note written after it would be lost for the whole round
-  r <- hit("id=rel-http-5&what=deny&note=fix%20it")
+  r <- hit(okq("id=rel-http-5&what=deny"), "fix it")
   expect_identical(httr2::resp_body_string(r), "daiRH-gate-ok")
   expect_true(file.exists(file.path(dir, "rel-http-5.note")))
   expect_true(file.exists(file.path(dir, "rel-http-5.decision")))
