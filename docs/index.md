@@ -21,7 +21,7 @@ RStudio 的 Viewer 面板。
   `magpie`，网关地址自动发现，各家模型一张 `provider/model` 清单
 - 底层流水线：[ellmer](https://ellmer.tidyverse.org)（对话/工具调用）+
   [shinychat](https://posit-dev.github.io/shinychat/)（流式聊天气泡）+
-  [callr](https://callr.r-lib.org)（子进程安全执行）
+  [callr](https://callr.r-lib.org)（子进程隔离执行）
 
 ## 安装
 
@@ -392,7 +392,7 @@ R 脚本（推荐用绝对路径），设置里 `tools_profile`
 source（同一进程同一文件只执行一次，改动后重开面板生效）：
 
 \
-`# C:/Users/me/dairh-profile.R`\
+`# ~/dairh-profile.R`\
 [`dairh_register_tool`](https://gisersqdai.top/daiRH/reference/dairh_register_tool.md)`(``"load_my_data"``, ``...``, overwrite ``=`` ``TRUE``)`\
 [`dairh_add_hook`](https://gisersqdai.top/daiRH/reference/dairh_add_hook.md)`(``"pre_tool"``, ``...``, name ``=`` ``"guard-env"``)`
 
@@ -452,7 +452,9 @@ cache_read 之和，缓存命中的部分照样占窗口；0.8 修：缓存计�
 - 文件操作默认**限制在当前项目目录**内（`restrict_paths`）
 - `run_r_code` 在 **callr 子进程**执行：不污染 RStudio
   会话、可设超时（5–600s）、结果只回传文本； 0.13
-  起子代理默认走常驻子进程（`run_r_session`）——隔离性不变，只是不再每段冷启动
+  起子代理默认走常驻子进程（`run_r_session`）——隔离性不变，只是不再每段冷启动。
+  注意：这是**进程隔离、不是沙箱**——子进程以你的完整用户权限运行，代码能做你账号能做的
+  任何事（联网、写盘、装包都不受限）；真正的闸门是批准门（`confirm`）与参数审查（`review`）
 - 所有工具失败都以 `FAIL: ...`
   文本回传给模型（不会炸面板），模型按提示自我修正
 - 变更前批准门（`confirm`，默认关）：写/执行类工具执行前弹批准卡，等你点头

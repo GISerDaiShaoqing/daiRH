@@ -96,7 +96,7 @@
 <ul>
 <li>任何 <strong>OpenAI 兼容</strong>端点都能接：Ollama（本机/局域网）、DeepSeek、智谱 GLM、Kimi、OpenAI、自建网关都只是”填 <code>base_url</code> + 模型名”的事</li>
 <li>0.12 起内置 <a href="https://github.com/yetone/magpie" class="external-link">magpie</a> 本地网关：provider 单选里多一行 <code>magpie</code>，网关地址自动发现，各家模型一张 <code>provider/model</code> 清单</li>
-<li>底层流水线：<a href="https://ellmer.tidyverse.org" class="external-link">ellmer</a>（对话/工具调用）+ <a href="https://posit-dev.github.io/shinychat/" class="external-link">shinychat</a>（流式聊天气泡）+ <a href="https://callr.r-lib.org" class="external-link">callr</a>（子进程安全执行）</li>
+<li>底层流水线：<a href="https://ellmer.tidyverse.org" class="external-link">ellmer</a>（对话/工具调用）+ <a href="https://posit-dev.github.io/shinychat/" class="external-link">shinychat</a>（流式聊天气泡）+ <a href="https://callr.r-lib.org" class="external-link">callr</a>（子进程隔离执行）</li>
 </ul>
 <div class="section level2">
 <h2 id="安装">安装<a class="anchor" aria-label="anchor" href="#%E5%AE%89%E8%A3%85"></a>
@@ -466,7 +466,7 @@
 </h3>
 <p>后台模式的面板跑在独立子进程里，主会话的注册对它不可见。把注册代码写进一个 R 脚本（推荐用绝对路径），设置里 <code>tools_profile</code> 指向它——每次面板启动自动 source（同一进程同一文件只执行一次，改动后重开面板生效）：</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># C:/Users/me/dairh-profile.R</span></span>
+<code class="sourceCode R"><span><span class="co"># ~/dairh-profile.R</span></span>
 <span><span class="fu"><a href="reference/dairh_register_tool.html">dairh_register_tool</a></span><span class="op">(</span><span class="st">"load_my_data"</span>, <span class="va">...</span>, overwrite <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/dairh_add_hook.html">dairh_add_hook</a></span><span class="op">(</span><span class="st">"pre_tool"</span>, <span class="va">...</span>, name <span class="op">=</span> <span class="st">"guard-env"</span><span class="op">)</span></span></code></pre></div>
 </div>
@@ -501,7 +501,7 @@
 <ul>
 <li>文件操作默认<strong>限制在当前项目目录</strong>内（<code>restrict_paths</code>）</li>
 <li>
-<code>run_r_code</code> 在 <strong>callr 子进程</strong>执行：不污染 RStudio 会话、可设超时（5–600s）、结果只回传文本； 0.13 起子代理默认走常驻子进程（<code>run_r_session</code>）——隔离性不变，只是不再每段冷启动</li>
+<code>run_r_code</code> 在 <strong>callr 子进程</strong>执行：不污染 RStudio 会话、可设超时（5–600s）、结果只回传文本； 0.13 起子代理默认走常驻子进程（<code>run_r_session</code>）——隔离性不变，只是不再每段冷启动。 注意：这是<strong>进程隔离、不是沙箱</strong>——子进程以你的完整用户权限运行，代码能做你账号能做的 任何事（联网、写盘、装包都不受限）；真正的闸门是批准门（<code>confirm</code>）与参数审查（<code>review</code>）</li>
 <li>所有工具失败都以 <code>FAIL: ...</code> 文本回传给模型（不会炸面板），模型按提示自我修正</li>
 <li>变更前批准门（<code>confirm</code>，默认关）：写/执行类工具执行前弹批准卡，等你点头</li>
 <li>工具参数 LLM 审查（<code>review</code>，0.12，<strong>默认关</strong>）：名单内工具执行前先让一个模型判 一次，判危险就拦截、理由回给模型。它是辅助而不是防线——会误判，每次多等 2–3 秒， 审查失败或超时一律放行；默认只审 <code>create_file / edit_file / delete_file / run_r_code</code>

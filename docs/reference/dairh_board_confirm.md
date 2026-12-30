@@ -1,4 +1,4 @@
-# 手动确认待定的任务板（确认卡不可见时的兑底通道）
+# 手动确认待定的任务板（确认卡不可见时的应急兑底通道）
 
 蜂群（/swarm）的任务板确认卡依赖面板的卡片投递通道；通道偶发
 失灵时（多连接/重开窗口后确认卡不出现），在 RStudio 控制台跑
@@ -10,7 +10,7 @@ s（暂不处理，稍后再来）。确认走文件直写，与卡片点击等�
 ## Usage
 
 ``` r
-dairh_board_confirm(answer = NULL, note = NULL)
+dairh_board_confirm(answer = NULL, note = NULL, which = NULL)
 ```
 
 ## Arguments
@@ -24,6 +24,16 @@ dairh_board_confirm(answer = NULL, note = NULL)
 
   预填的取消意见（answer="n" 时生效；空 = readline 交互）
 
+- which:
+
+  多个待确认时的序号（1 起，按等待时间从早到晚排； 空 =
+  交互挑选，脚本化调用默认取第 1 个）
+
 ## Value
 
 隐式；已确认/已取消为 TRUE，无待确认或已过期为 FALSE。
+
+## Details
+
+多面板（多个项目/窗口同时跑 daiRH）时各自留指针文件，本函数会
+列出全部待确认项并让你挑一个；确认其一不影响其余。

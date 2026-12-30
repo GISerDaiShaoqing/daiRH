@@ -317,8 +317,8 @@
   三模板一一对应；provider 字段也接受模板 id（`opencode-go-chat/messages/
   responses` 自动归一）。思考强度在 Responses 走原生 params；Anthropic 侧
   不透传（budget 语义不同）。设置页 Provider 单选同步四选；预设新增
-  `opencode.go.responses` / `opencode.go.messages`（内置模型清单照 ZCode
-  模板），三模式的"列出模型"回退全部覆盖，另补 Anthropic 原生列模型
+  `opencode.go.responses` / `opencode.go.messages`（内置模型清单与套餐
+  网关对齐），三模式的"列出模型"回退全部覆盖，另补 Anthropic 原生列模型
   （`GET {base_url}/models`，`x-api-key` + `anthropic-version` 头）。
   temperature 支持**留空 = 不发送**——Responses 推理模型等会拒收该字段
   （网关 400 "Unsupported parameter" 实测），设置页清空即绕开。

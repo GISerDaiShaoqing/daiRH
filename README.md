@@ -351,7 +351,7 @@ R 脚本（推荐用绝对路径），设置里 `tools_profile` 指向它——�
 source（同一进程同一文件只执行一次，改动后重开面板生效）：
 
 ```r
-# C:/Users/me/dairh-profile.R
+# ~/dairh-profile.R
 dairh_register_tool("load_my_data", ..., overwrite = TRUE)
 dairh_add_hook("pre_tool", ..., name = "guard-env")
 ```
