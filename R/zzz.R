@@ -21,5 +21,9 @@
 
 .onLoad <- function(libname, pkgname) {
   .dai_ensure_utf8_ctype()
+  # 0.15\uFF1Ainst/presets.json \u6B64\u65F6\u624D\u80FD\u7ECF system.file() \u627E\u5230\uFF08\u5B89\u88C5\u6811\u5DF2\u5C31\u4F4D\uFF1Bload_all \u4E0B
+  # pkgload \u628A inst/ \u6620\u5C04\u6210\u5B89\u88C5\u5E03\u5C40\uFF09\u2014\u2014\u6784\u5EFA\u671F\u6307\u5411\u7684\u53EF\u80FD\u662F\u65E7\u7248\u672C\uFF0C\u6240\u4EE5\u9884\u8BBE\u8868\u5728
+  # \u8FD9\u91CC\u800C\u4E0D\u662F\u5728\u6E90\u7801\u9876\u5C42\u6362\u6210 JSON \u5168\u91CF\u8868\u3002
+  tryCatch(.dairh_presets_refresh(), error = function(e) NULL)
   invisible(NULL)
 }

@@ -998,6 +998,12 @@
 # \u65E0\u95E8\u76EE\u5F55\uFF08CLI/worker\uFF09\u76F4\u63A5\u653E\u884C\uFF0C\u8D85\u65F6\u6309 deny \u8BED\u4E49\u7531\u8C03\u7528\u65B9\u7ED9\u6587\u672C\u3002
 .dairh_board_confirm <- function(state, board, goal, overlap = character(0),
                                  timeout = 120, round_label = "") {
+  # 0.15 \u517C\u5BB9\u8F6C\u53D1\uFF1A\u65B0 Runtime \u5728 state \u4E0A\u6302 board_confirm_fn\uFF08\u6307\u4EE4\u961F\u5217\u540E\u7AEF\uFF0C
+  # .dairh_board_confirm_cmd\uFF09\u65F6\u8D70\u5B83\uFF1B\u65E7 Shiny \u9762\u677F\u4E0E\u65E2\u6709\u6D4B\u8BD5\u8DEF\u5F84\u4E0D\u53D8\uFF08\u7B7E\u540D\u4E0E\u8FD4\u56DE\u5951\u7EA6\u540C\uFF09\u3002
+  if (is.environment(state) && is.function(state$board_confirm_fn)) {
+    return(state$board_confirm_fn(state, board, goal, overlap,
+      timeout = timeout, round_label = round_label))
+  }
   dir <- state$gate_dir %||% (if (!is.null(state$gate)) state$gate$dir else NULL)
   if (is.null(dir) || !isTRUE(nzchar(dir))) return("allow")
   ui <- .dairh_gate_ui_for(dir)
@@ -1098,6 +1104,13 @@
 
 .dairh_swarm_wait <- function(state, subs, slots, wall_s, handoff,
                               delegation_id, cfg = dairh_config_get()) {
+  # 0.15 \u517C\u5BB9\u8F6C\u53D1\uFF1A\u65B0 Runtime \u5728 state \u4E0A\u6302 swarm_wait_fn\uFF08\u6307\u4EE4\u961F\u5217\u7248 .dairh_swarm_wait_cmd\uFF0C
+  # \u96F6 HTTP \u4E2D\u7EE7\u4F9D\u8D56\uFF09\u65F6\u8D70\u5B83\uFF1B\u8FD4\u56DE\u5951\u7EA6\u76F8\u540C\uFF08subs + dairh_* \u5C5E\u6027\uFF09\u3002
+  # \u65E7 Shiny \u9762\u677F\u7684\u7B49\u5F85\u73AF\u539F\u6837\u4FDD\u7559\uFF0802c \u9000\u573A\u524D\u7EE7\u7EED\u5168\u7EFF\uFF09\u3002
+  if (is.environment(state) && is.function(state$swarm_wait_fn)) {
+    return(state$swarm_wait_fn(state, subs, slots, wall_s, handoff,
+      delegation_id, cfg))
+  }
   # \u95E8\u76EE\u5F55\uFF1A\u9762\u677F\u65E0\u6761\u4EF6\u6302\u5728 state$gate_dir\uFF08confirm \u5173\u65F6 state$gate \u662F NULL\uFF09\uFF1B
   # \u5176\u5B83\u5BBF\u4E3B\u56DE\u843D\u5230 gate \u914D\u7F6E\u91CC\u7684 dir\u3002
   gate_dir <- state$gate_dir %||% state$gate$dir

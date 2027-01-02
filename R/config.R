@@ -41,96 +41,132 @@ dairh_config_path <- function() {
 # \u5E38\u7528\u670D\u52A1\u5546\u9884\u8BBE\uFF1A\u4E00\u952E\u56DE\u586B base_url \u4E0E\u6A21\u578B\u540D\u3002
 # models\uFF08\u53EF\u9009\uFF09\uFF1A\u9884\u8BBE\u5185\u7F6E\u7684\u6A21\u578B\u6E05\u5355\u2014\u2014\u7AEF\u70B9\u672A\u5B9E\u73B0 GET /models \u65F6\uFF0C"\u5217\u51FA\u6A21\u578B"
 # \u6309\u94AE\u56DE\u9000\u5230\u8FD9\u4EFD\u6E05\u5355\uFF080.6 \u8D77\uFF09\u3002Ollama \u52A8\u6001\u53D1\u73B0\u53EF\u9760\uFF0C\u4E0D\u9700\u8981\u5185\u7F6E\u3002
-DAI_LLM_PRESETS <- list(
+#
+# 0.15 \u8D77\u9884\u8BBE\u8868\u5916\u7F6E\u5230 inst/presets.json\uFF08\u5546\u4E1A\u7F51\u5173\u7684\u6A21\u578B\u5217\u8868\u6613\u8FC7\u671F\uFF0C\u5355\u72EC\u4E00\u4E2A
+# UTF-8 JSON \u6587\u4EF6\u65B9\u4FBF\u7EF4\u62A4\u8005\u66F4\u65B0\uFF09\u3002\u8FD9\u91CC\u53EA\u4FDD\u7559 ollama.local \u4F5C\u4E3A\u5185\u7F6E\u515C\u5E95\uFF1A
+# JSON \u7F3A\u5931/\u635F\u574F\u3001\u6216 R CMD INSTALL \u6784\u5EFA\u671F\u95F4 system.file() \u8FD8\u6307\u4E0D\u5230\u65B0\u6587\u4EF6\u65F6\uFF0C\u9884\u8BBE\u8868
+# \u4F9D\u7136\u53EF\u7528\uFF08\u53EA\u662F\u53EA\u6709\u672C\u5730 Ollama\uFF09\u3002\u5305\u52A0\u8F7D\u65F6\u7531 .onLoad \u8C03 .dairh_presets_refresh()
+# \u628A JSON \u91CC\u7684\u5168\u91CF\u9884\u8BBE\u539F\u5730\u8986\u76D6\u5230 DAI_LLM_PRESETS\uFF08\u540C\u4E00\u4E2A\u547D\u540D\u7A7A\u95F4\u7ED1\u5B9A\uFF0C\u65E7 Shiny \u9762\u677F\u7684
+# names(DAI_LLM_PRESETS) / .dairh_preset_get() \u4E0E\u65B0 Runtime \u5171\u7528\u540C\u4E00\u8BFB\u53D6\u9762\uFF09\u3002
+# \u786C\u89C4\77E9\uFF1A\u8FD9\u4E2A\u6587\u4EF6\u91CC\u4E0D\u5F97\u51FA\u73B0\u4EFB\u4F55\u771F\u5B9E\u5BC6\u94A5\u3001\u5185\u7F51/\u6821\u56ED\u5730\u5740\uFF08\u53EA\u5141\u8BB8\u516C\u5F00\u670D\u52A1\u7AEF\u70B9\uFF09\u3002
+.dairh_presets_fallback <- list(
   `ollama.local` = list(
     provider = "ollama",
     base_url = "http://localhost:11434",
     model = "gemma4:12b"
-  ),
-  `deepseek.chat` = list(
-    provider = "openai_compatible",
-    base_url = "https://api.deepseek.com",
-    model = "deepseek-chat",
-    models = c("deepseek-chat", "deepseek-reasoner")
-  ),
-  `deepseek.reasoner` = list(
-    provider = "openai_compatible",
-    base_url = "https://api.deepseek.com",
-    model = "deepseek-reasoner",
-    models = c("deepseek-reasoner", "deepseek-chat")
-  ),
-  `opencode.go.chat` = list(
-    provider = "openai_compatible",
-    # OpenCode Go \u8BA1\u5212\u7F51\u5173\uFF08OpenAI \u517C\u5BB9\uFF09\uFF1Bkey \u5728\u8BBE\u7F6E\u91CC\u81EA\u586B\uFF08\u6216\u586B\u73AF\u5883\u53D8\u91CF\u540D\uFF09\u3002
-    # \u8BE5\u7F51\u5173\u672A\u5B9E\u73B0 GET /models\uFF1A\u201C\u5217\u51FA\u6A21\u578B\u201D\u6309\u94AE\u5728\u6B64\u9884\u8BBE\u4E0B\u81EA\u52A8\u56DE\u9000\u5230\u4E0B\u65B9\u5185\u7F6E\u6E05\u5355\u3002
-    base_url = "https://opencode.ai/inference/go/openai/v1",
-    model = "glm-5.3-flash",
-    models = c(
-      "glm-5.3-flash", "glm-5.3", "glm-5.2", "glm-5.1",
-      "kimi-k3.1-pro", "kimi-k3", "kimi-k2.7-code", "kimi-k2.6",
-      "deepseek-v4.1-flash", "deepseek-v4-pro", "deepseek-v4-flash",
-      "deepseek-v4-flash-vision-exp",
-      "mimo-v2.6-pro", "mimo-v2.6-flash", "mimo-v2.5", "mimo-v2.5-pro",
-      "minimax-m3.1-flash", "hy4-preview", "hy3"
-    )
-  ),
-  `opencode.go.responses` = list(
-    provider = "openai",
-    # \u540C\u7F51\u5173\u7684 OpenAI Responses \u534F\u8BAE\u5165\u53E3\uFF08{base_url}/responses\uFF09\uFF1B
-    base_url = "https://opencode.ai/inference/go/openai/v1",
-    model = "gpt-6-luna",
-    models = c("gpt-6-luna", "gpt-5.6-luna", "grok-4.7", "grok-4.6")
-  ),
-  `opencode.go.messages` = list(
-    provider = "anthropic",
-    # \u540C\u7F51\u5173\u7684 Anthropic Messages \u534F\u8BAE\u5165\u53E3\uFF08{base_url}/messages\uFF09\uFF1B
-    # \u6CE8\u610F\u5FC5\u987B\u5E26 /go/ \uFF1A\u4E0D\u5E26\u6253\u5230\u7684\u662F\u6309 credits \u8BA1\u8D39\u7684\u666E\u901A\u5165\u53E3\uFF0C\u4F1A\u62A5 402\u3002
-    base_url = "https://opencode.ai/inference/go/anthropic/v1",
-    model = "minimax-m3",
-    models = c(
-      "minimax-m3", "minimax-m2.7", "minimax-m2.5",
-      "qwen3.8-max", "qwen3.8-flash", "qwen3.7-max", "qwen3.7-plus",
-      "qwen3.6-plus", "claude-haiku-5-5"
-    )
-  ),
-  `zhipu.glm` = list(
-    provider = "openai_compatible",
-    base_url = "https://open.bigmodel.cn/api/paas/v4",
-    model = "glm-4.6"
-  ),
-  `qwen.chat` = list(
-    provider = "openai_compatible",
-    base_url = "https://maas.qianwenaiapi.com/compatible-mode/v1",
-    model = "qwen3.8-flash",
-    models = c(
-      "qwen3.8-flash", "qwen3.8-max",
-      "qwen3.7-max", "qwen3.7-plus", "qwen3.7-flash",
-      "qwen3.6-plus", "qwen3.6-flash", "qwen3.5-plus", "qwen3.5-flash",
-      "qwen3-max", "qwen-plus", "qwen-flash", "qwen3-vl-plus"
-    )
-  ),
-  `qwen.messages` = list(
-    provider = "anthropic",
-    base_url = "https://maas.qianwenaiapi.com/apps/anthropic/v1",
-    model = "qwen3.8-flash",
-    models = c(
-      "qwen3.8-flash", "qwen3.8-max",
-      "qwen3.7-max", "qwen3.7-plus", "qwen3.7-flash",
-      "qwen3.6-plus", "qwen3.6-flash", "qwen3.5-plus", "qwen3.5-flash",
-      "qwen3-max", "qwen-plus", "qwen-flash", "qwen3-vl-plus"
-    )
-  ),
-  `kimi.moonshot` = list(
-    provider = "openai_compatible",
-    base_url = "https://api.moonshot.cn/v1",
-    model = "kimi-k2"
-  ),
-  `OpenAI API` = list(
-    provider = "openai_compatible",
-    base_url = "https://api.openai.com/v1",
-    model = "gpt-4.1-mini"
   )
 )
+
+# \u547D\u540D\u7A7A\u95F4\u7ED1\u5B9A\uFF08\u6784\u5EFA\u671F\u95F4 = \u515C\u5E95\u8868\uFF1B\u52A0\u8F7D\u671F\u95F4\u7531 .onLoad \u6362\u6210 JSON \u5168\u91CF\u8868\uFF09\u3002
+DAI_LLM_PRESETS <- .dairh_presets_fallback
+
+# JSON \u8DEF\u5F84\uFF1Aoption daiRH.presets_path\uFF08\u6D4B\u8BD5\u8986\u76D6\uFF09> system.file("presets.json")
+# \uFF08\u6B63\u5E38\u5B89\u88C5\u6811\uFF09> system.file("inst/presets.json")\uFF08\u517C\u5BB9\u628A inst/ \u5F53\u9876\u5C42\u6620\u5C04\u7684\u5F00\u53D1\u5E03\u5C40\uFF09> \u5E93\u8DEF\u5F84\u76F4\u63A5\u62FC\u3002
+.dairh_presets_path <- function() {
+  opt <- getOption("daiRH.presets_path")
+  if (is.character(opt) && length(opt) == 1L && nzchar(opt)) return(opt[[1L]])
+  p <- tryCatch(system.file("presets.json", package = "daiRH"), error = function(e) "")
+  if (nzchar(p) && file.exists(p)) return(p)
+  p <- tryCatch(system.file("inst", "presets.json", package = "daiRH"),
+    error = function(e) "")
+  if (nzchar(p) && file.exists(p)) return(p)
+  for (lib in .libPaths()) {
+    cand <- file.path(lib, "daiRH", "presets.json")
+    if (file.exists(cand)) return(cand)
+  }
+  ""
+}
+
+# \u5355\u4E2A\u9884\u8BBE\u7684\u7ED3\u6784\u6821\u9A8C\uFF1A\u5FC5\u586B provider/base_url/model \u4E09\u4E2A\u975E\u7A7A\u5B57\u7B26\u4E32\uFF1Bmodels \u82E5\u6709\u5FC5\u987B\u662F
+# \u65E0 NA \u7684\u5B57\u7B26\u5411\u91CF\u3002\u672A\u77E5\u5B57\u6BB5\u4E22\5F03\uFF08JSON \u91CC\u7684\u5176\u5B83\u952E\u4E0D\u8FDB\u5165\u9884\u8BBE\u8868\uFF09\u3002
+.dairh_preset_ok <- function(p) {
+  is.list(p) && !is.data.frame(p) &&
+    all(c("provider", "base_url", "model") %in% names(p)) &&
+    all(vapply(p[c("provider", "base_url", "model")], function(v) {
+      is.character(v) && length(v) == 1L && !is.na(v)
+    }, logical(1)))
+}
+
+.dairh_preset_normalize <- function(p) {
+  out <- list(provider = p$provider, base_url = p$base_url, model = p$model)
+  m <- p$models
+  if (!is.null(m)) {
+    m <- as.character(m)
+    if (length(m) && !anyNA(m)) out$models <- m
+  }
+  out
+}
+
+# \u8BFB JSON \u9884\u8BBE\u8868\uFF1A\u4EFB\u4F55\u4E00\u6B65\u5931\u8D25\u90FD\u56DE\u843D\u5230\u5185\u7F6E\u515C\u5E95\uFF08\u5F02\u5E38\u8BB0\u8C03\u8BD5\u65E5\u5FD7\uFF0C\u4E0D\u5411\u5916\u629B\uFF09\u3002
+# \u517C\u5BB9\u4E24\u79CD\u5916\u5C42\u5F62\u6001\uFF1A{"schema":1,"presets":{...}} \u6216\u76F4\u63A5\u5C31\u662F\u9884\u8BBE\u5BF9\u8C61\u3002
+# \u8FD4\u56DE\u503C\u4FDD\u8BC1\uFF1A\u547D\u540D list\u3001ollama.local \u6052\u5B58\u5728\u3001\u987A\u5E8F\u4E0E JSON \u4E00\u81F4\uFF08\u6784\u5EFA\u671F\u5185\u7F6E\u8868\u5728\u524D\uFF09\u3002
+.dairh_presets_load <- function(path = .dairh_presets_path()) {
+  fallback <- .dairh_presets_fallback
+  if (!is.character(path) || length(path) != 1L || !nzchar(path) ||
+      !file.exists(path)) {
+    .dairh_log("presets", "presets.json not found; builtin fallback only")
+    return(fallback)
+  }
+  j <- tryCatch(
+    jsonlite::fromJSON(path, simplifyVector = FALSE, encoding = "UTF-8"),
+    error = function(e) .dairh_log_error("presets", e)
+  )
+  if (is.null(j)) return(fallback)
+  ps <- if (is.list(j) && !is.null(j$presets) && is.list(j$presets)) j$presets else j
+  if (!is.list(ps) || !length(ps) || is.null(names(ps)) || any(!nzchar(names(ps)))) {
+    .dairh_log("presets", "presets.json has no named preset object; builtin fallback only")
+    return(fallback)
+  }
+  keep <- vapply(ps, .dairh_preset_ok, logical(1))
+  if (!any(keep)) {
+    .dairh_log("presets", "presets.json has no valid preset; builtin fallback only")
+    return(fallback)
+  }
+  if (!all(keep)) {
+    .dairh_log("presets", paste0("dropped invalid presets: ",
+      paste(names(ps)[!keep], collapse = ",")))
+  }
+  out <- lapply(ps[keep], .dairh_preset_normalize)
+  names(out) <- names(ps)[keep]
+  # \u5185\u7F6E\u515C\u5E95\u6052\u5728\uFF08JSON \u6CA1\u5199\u6216\u5199\u574F\u4E86 ollama.local \u65F6\u8865\u56DE\uFF09\uFF0C\u4E14\u6392\u5728\u6700\u524D\uFF08\u4E0E 0.14 \u524D\u7684\u4E0B\u62C9\u987A\u5E8F\u4E00\u81F4\uFF09\u3002
+  missing <- setdiff(names(fallback), names(out))
+  if (length(missing)) out <- c(fallback[missing], out)
+  out
+}
+
+# \u5F53\u524D\u9884\u8BBE\u8868\u7684\u6301\u6709\u8005\uFF08\u53EF\u53D8\u5C0F\u73AF\u5883\uFF09\uFF1A\u547D\u540D\u7A7A\u95F4\u91CC\u7684 DAI_LLM_PRESETS \u5728 .onLoad \u91CC\u88AB\u6362\u6210\u6307\u5411
+# \u8FD9\u91CC\u7684\u6D3B\u52A8\u7ED1\u5B9A\uFF0C\u8BFB\u53D6\u9762\uFF08DAI_LLM_PRESETS[[k]] / names() / .dairh_preset_get()\uFF09\u4E0D\u53D8\u3002
+# \u539F\u56E0\uFF1AloadNamespace \u4E0E pkgload \u90FD\u5728 .onLoad \u4E4B\u540E\u9501\u5B9A\u547D\u540D\u7A7A\u95F4\uFF0C\u4E8B\u540E\u5BF9\u5B83 assign \u4F1A\u5931\u8D25\uFF08\u5B9E\u6D4B\u8E29\u8FC7\uFF1A
+# \u5237\u65B0\u8868\u88AB\u9759\u9759\u541E\u6389\uFF09\uFF1B\u800C\u52A8\u6001\u7ED1\u5B9A\u8BA9\u201C\u5237\u65B0\u201D\u53EA\u6539\u53EF\u53D8\u73AF\u5883\u91CC\u7684\u503C\u3002
+.dairh_presets_env <- new.env(parent = emptyenv())
+
+.dairh_presets_current <- function() {
+  t <- .dairh_presets_env$table
+  if (is.list(t) && length(t)) t else .dairh_presets_fallback
+}
+
+# \u628A JSON \u9884\u8BBE\u8868\u6362\u6210\u5F53\u524D\u8868\uFF08.onLoad \u8C03\u7528\uFF1B\u6D4B\u8BD5\u53EF\u91CD\u590D\u8C03\u7528\uFF0C\u547D\u540D\u7A7A\u95F4\u91CC\u7684\u8BFB\u53D6\u9762\u7ACB\u5373\u8DDF\u968F\uFF09\u3002
+# \u9996\u6B21\u8C03\u7528\uFF08\u547D\u540D\u7A7A\u95F4\u672A\u9501\uFF09\u65F6\u628A\u6784\u5EFA\u671F\u7684\u9759\u6001\u7ED1\u5B9A\u6362\u6210\u52A8\u6001\u7ED1\u5B9A\uFF1B\u6362\u4E0D\u6210\u529F\u5C31\u56DE\u9000\u5230 assign\u3002
+.dairh_presets_refresh <- function(path = .dairh_presets_path()) {
+  val <- .dairh_presets_load(path)
+  .dairh_presets_env$table <- val
+  ns <- tryCatch(topenv(environment()), error = function(e) NULL)
+  if (is.environment(ns) && exists("DAI_LLM_PRESETS", envir = ns, inherits = FALSE) &&
+      !bindingIsActive("DAI_LLM_PRESETS", ns)) {
+    tryCatch({
+      # makeActiveBinding \u4E0D\u66FF\u6362\u5DF2\u6709\u7684\u666E\u901A\u7ED1\u5B9A\uFF1A\u5148\u79FB\u9664\u6784\u5EFA\u671F\u7684\u9759\u6001\u7ED1\u5B9A\u518D\u5EFA\u6D3B\u7ED1\u5B9A
+      rm("DAI_LLM_PRESETS", envir = ns)
+      makeActiveBinding("DAI_LLM_PRESETS", function(v) {
+        if (missing(v)) .dairh_presets_current() else .dairh_presets_env$table <- v
+      }, env = ns)
+    }, error = function(e) {
+      .dairh_log_error("presets", e)
+      tryCatch(assign("DAI_LLM_PRESETS", val, envir = ns),
+        error = function(e2) .dairh_log_error("presets", e2))
+    })
+  }
+  invisible(val)
+}
 
 # 0.12 \u8BBE\u7F6E\u754C\u9762\u9884\u8BBE\u4E0B\u62C9\u7684\u4E2D\u6027\u521D\u59CB\u9879\uFF1A\u9009\u4E2D\u5B83 = \u4E0D\u6539\u52A8\u3001\u6CBF\u7528\u5F53\u524D\u914D\u7F6E\u3002
 # Shiny \u91CC\u8F93\u5165\u4ECE\u201C\u65E0\u503C\u201D\u53D8\u6210\u521D\u503C\u540C\u6837\u4F1A\u89E6\u53D1 observeEvent\uFF08\u5B9E\u6D4B\uFF09\u2014\u2014\u9ED8\u8BA4\u9009\u4E2D\u7B2C\u4E00\u4E2A\u9884\u8BBE\u7684

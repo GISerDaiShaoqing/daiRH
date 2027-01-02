@@ -321,109 +321,12 @@
 }
 
 # ---- /swarm \u4EFB\u52A1\u677F\uFF080.14\uFF09--------------------------------------------------
-# 0.14 \u4F9D\u8D56/\u6587\u4EF6\u6570\u7EC4\u7684\u4E09\u5C42\u89C4\u8303\u5316\uFF1A\u5D4C\u5957 list \u644A\u5E73 \u2192 deparse \u58F3\u5265\u9664
-# \uFF08c("a", "b") / character(0)\u2014\u2014\u53C2\u6570\u88AB\u584C\u6210 data.frame \u540E\u6DF7\u5408\u957F\u5EA6\u5217\u4F1A\u6574\u4F53
-# \u5B57\u7B26\u4E32\u5316\uFF0C\u5B9E\u6D4B\u4E09\u8F6E\uFF1B\u76F4\u63A5 %in% \u4F1A\u628A\u6574\u4E32\u5F53\u6210\u4E00\u4E2A\u540D\u5B57\uFF09\u2192 \u9017\u53F7\u5B57\u7B26\u4E32
-# \u517C\u5BB9\u62C6\u5206\u3002
-.dairh_swarm_flat_names <- function(x) {
-  if (is.list(x)) x <- unlist(x)
-  x <- as.character(x %||% character(0))
-  x <- x[!x %in% c("character(0)", "NULL", "c()", "list()",
-    "NA", "NA_character_")]
-  flat <- character(0)
-  for (el in x) {
-    el <- trimws(el)
-    if (startsWith(el, "c(") && endsWith(el, ")")) {
-      el <- substr(el, 3L, nchar(el) - 1L)
-    }
-    parts <- if (grepl(",", el, fixed = TRUE))
-      trimws(unlist(strsplit(el, ",", fixed = TRUE))) else el
-    for (p in parts) {
-      p <- trimws(p)
-      p <- sub("^[\"']+", "", p)
-      p <- sub("[\"']+$", "", p)
-      flat <- c(flat, p)
-    }
-  }
-  flat[nzchar(flat)]
-}
-# swarm \u5DE5\u5177\u7684\u4EFB\u52A1\u9879\u5B57\u6BB5\uFF1Aname/objective/files/depends_on/acceptance\u3002
-# name \u7F3A\u7701 t<i>\uFF1Bdepends_on \u5F15\u7528\u4EFB\u52A1\u540D\uFF08\u4E0A\u6E38\u51FA\u62A5\u544A\u5373\u53EF\u542F\u52A8\uFF0Cfailed \u4E5F\u7B97
-# \u7EC8\u6001\u2014\u2014\u4E0B\u6E38\u81EA\u884C\u9762\u5BF9\uFF09\uFF1Bfiles \u662F\u672C\u4EFB\u52A1\u8981\u5199\u7684\u6587\u4EF6\uFF08\u76F8\u5BF9\u9879\u76EE\u6839\uFF0C\u7528\u4E8E\u91CD\u53E0
-# \u8B66\u793A\uFF09\uFF1Bacceptance \u662F\u9A8C\u6536\u6807\u51C6\uFF1Bname/depends_on \u4E5F\u63A5\u53D7\u9017\u53F7\u5206\u9694\u5B57\u7B26\u4E32\u3002
-.dairh_swarm_board_normalize <- function(tasks) {
-  if (is.null(tasks) || length(tasks) == 0L) return(list())
-  els <- if (is.data.frame(tasks)) {
-    lapply(seq_len(nrow(tasks)), function(i) as.list(tasks[i, ]))
-  } else if (is.list(tasks)) tasks
-  else return(list())
-  out <- list()
-  for (el in els) {
-    if (is.null(el)) next
-    el <- as.list(el)
-    obj <- trimws(paste(as.character(el$objective %||% ""), collapse = "\n"))
-    if (!nzchar(obj)) next
-    nm <- trimws(paste(as.character(el$name %||% ""), collapse = " "))
-    # files \u8D70\u4E0E depends_on \u540C\u6B3E\u4E09\u5C42\u89C4\u8303\u5316\uFF08\u5D4C\u5957 list \u644A\u5E73 + deparse \u6B8B\u6E23
-    # \u8FC7\u6EE4 + \u9017\u53F7\u517C\u5BB9\u62C6\u5206\uFF09\uFF0C\u5B9E\u6D4B data.frame \u584C\u7F29\u4F1A\u628A\u6DF7\u5408\u957F\u5EA6\u5217\u6574\u4F53\u5B57\u7B26\u4E32\u5316
-    fls <- .dairh_swarm_flat_names(el$files)
-    fls <- fls[nzchar(fls)]
-    dps <- .dairh_swarm_flat_names(el$depends_on)
-    out <- c(out, list(list(
-      name = if (nzchar(nm)) nm else sprintf("t%d", length(out) + 1L),
-      objective = obj,
-      files = fls,
-      depends_on = dps,
-      acceptance = trimws(paste(as.character(el$acceptance %||% ""), collapse = "\n"))
-    )))
-  }
-  out
-}
-
-# \u6821\u9A8C\uFF1A\u65E0\u91CD\u540D\u3001depends_on \u5F15\u7528\u5B58\u5728\u3001\u65E0\u73AF\u3002\u8FD4\u56DE list(error, deps)\u2014\u2014deps
-# \u662F\u6309\u5E8F\u53F7\u7D22\u5F15\u7684\u4F9D\u8D56\u5217\u8868\uFF1B\u73AF\u68C0\u6D4B O(n^2)\uFF08\u4EFB\u52A1\u6570\u6709\u4E0A\u9650\uFF0C\u8DB3\u591F\uFF09\u3002
-.dairh_swarm_board_check <- function(board) {
-  nms <- vapply(board, function(t) t$name, "")
-  if (anyDuplicated(nms)) {
-    return(list(error = sprintf("\u4EFB\u52A1\u540D\u6709\u91CD\u590D\uFF1A%s",
-      paste(unique(nms[duplicated(nms)]), collapse = ", "))))
-  }
-  deps <- vector("list", length(board))
-  for (i in seq_along(board)) {
-    # \u6821\u9A8C\u4FA7\u540C\u6837\u7684\u9632\u5FA1\uFF1A\u89C4\u8303\u5316\u4F9D\u8D56\uFF08\u7A7A\u4F9D\u8D56\u653E\u884C\u3001\u591A\u5143\u7D20\u9010\u4E2A\u6821\u9A8C\uFF09
-    d <- .dairh_swarm_flat_names(board[[i]]$depends_on)
-    if (length(d) && !all(d %in% nms)) {
-      return(list(error = sprintf("\u4EFB\u52A1 %s \u7684 depends_on \u5F15\u7528\u4E86\u4E0D\u5B58\u5728\u7684\u4EFB\u52A1\u540D\uFF1A%s",
-        nms[[i]], paste(setdiff(d, nms), collapse = ", "))))
-    }
-    deps[[i]] <- match(d, nms)
-  }
-  n <- length(board)
-  done <- logical(n)
-  for (iter in seq_len(n)) {
-    if (all(done)) break
-    prog <- FALSE
-    for (i in seq_len(n)) {
-      if (done[[i]]) next
-      if (all(done[deps[[i]]])) {
-        done[[i]] <- TRUE
-        prog <- TRUE
-      }
-    }
-    if (!prog) {
-      return(list(error = "depends_on \u5B58\u5728\u73AF\uFF08\u6392\u4E0D\u51FA\u542F\u52A8\u987A\u5E8F\uFF09\uFF0C\u8BF7\u8C03\u6574\u4F9D\u8D56\u540E\u91CD\u65B0\u8C03\u7528 swarm\u3002"))
-    }
-  }
-  list(error = NULL, deps = deps)
-}
-
-# \u6587\u4EF6\u5F52\u5C5E\u91CD\u53E0\u6E05\u5355\uFF1A\u540C\u4E00\u6587\u4EF6\u88AB\u591A\u4E2A\u4EFB\u52A1\u58F0\u660E\u8981\u5199 \u2192 \u5E76\u53D1\u5199\u53EF\u80FD\u4E92\u76F8\u8986\u76D6
-.dairh_swarm_files_overlap <- function(board) {
-  f2t <- list()
-  for (t in board) for (f in t$files) f2t[[f]] <- c(f2t[[f]], t$name)
-  unname(vapply(names(f2t)[lengths(f2t) > 1L], function(f)
-    sprintf("%s\uFF08%s\uFF09", f, paste(f2t[[f]], collapse = "\u3001")), ""))
-}
+# ---- DAG \u8C03\u5EA6\u5171\u4EAB\u903B\u8F91\uFF080.15 \u8D77\u642C\u5230 R/swarm_scheduler.R\uFF09------------------
+# \u4EE5\u4E0B\u4E94\u4E2A\u51FD\u6570\u7684\u5B9A\u4E49\uFF08\u7B7E\u540D\u3001\u884C\u4E3A\u3001\u62A5\u9519\u6587\u6848\u4E0D\u53D8\uFF09\u73B0\u5728 swarm_scheduler.R\uFF1A
+#   .dairh_swarm_flat_names / .dairh_swarm_board_normalize / .dairh_swarm_board_check /
+#   .dairh_swarm_files_overlap / .dairh_swarm_schedule
+# \u65E7 Shiny \u9762\u677F\uFF08\u672C\u6587\u4EF6\u7684 .dairh_swarm_run\uFF09\u3001\u65E2\u6709\u6D4B\u8BD5\u4E0E\u65B0 Runtime \u5171\u7528\u540C\u4E00\u4EFD\u5B9E\u73B0\uFF0C
+# \u540C\u4E00\u547D\u540D\u7A7A\u95F4\u5185\u76F4\u63A5\u5F15\u7528\uFF0C\u65E0\u9700\u8F6C\u53D1\u5305\u88C5\u3002
 
 # ---- /swarm \u5DE5\u5177\u6267\u884C\u4F53\uFF080.14\uFF09----------------------------------------------
 # \u4E3B\u4EE3\u7406\u8C03\u7814\u540E\u4EA7\u51FA\u4EFB\u52A1\u677F\u8C03\u7528\u672C\u5DE5\u5177\uFF1A\u6821\u9A8C \u2192 \u9762\u677F\u4EFB\u52A1\u677F\u786E\u8BA4\u5361\uFF08\u65E0\u6761\u4EF6\u786E\u8BA4\uFF0C
@@ -536,11 +439,7 @@
   )
 }
 
-# \u69FD\u4F4D\u8C03\u5EA6\u7EAF\u51FD\u6570\uFF08\u672C\u8F6E\u5E94\u65B0\u542F\u52A8\u51E0\u4E2A\uFF1B\u786E\u5B9A\u6027\u5355\u6D4B\u7528\uFF09\u3002
-.dairh_swarm_schedule <- function(running_n, queued_left, slots) {
-  max(0L, min(as.integer(slots %||% 1L) - as.integer(running_n %||% 0L),
-    as.integer(queued_left %||% 0L)))
-}
+# .dairh_swarm_schedule \uFF08\u69FD\u4F4D\u8C03\u5EA6\u7EAF\u51FD\u6570\uFF090.15 \u8D77\u5B9A\u4E49\u5728 R/swarm_scheduler.R\uFF09
 
 # ---- callr \u5B50\u8FDB\u7A0B\u5165\u53E3\uFF08swarm \u5B50\uFF09----------------------------------------------
 # \u91CD\u5EFA cfg/state\uFF08tag=sub\uFF0Cgate \u6302\u7236\u4F1A\u8BDD\u7684\u7EDD\u5BF9\u8DEF\u5F84\uFF09\uFF0C\u8DD1\u5355\u4EFB\u6838\u5FC3\uFF0C
